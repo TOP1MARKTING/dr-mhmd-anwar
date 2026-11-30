@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validGender() {
+      return request.resource.data.gender in ['boy', 'girl'];
+    }
+
+    function validVisitType() {
+      return request.resource.data.visitType in ['exam', 'followup'];
+    }
+
+    function validPatient() {
+      return request.resource.data.keys().hasAll([
+          'name', 'gender', 'diagnosis', 'visitType', 'visitDate',
+          'phone', 'address', 'age', 'createdAt', 'files'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() < 120
+        && validGender()
+        && validVisitType()
+        && request.resource.data.visitDate is string
+        && request.resource.data.phone is string
+        && request.resource.data.files is list
+        && request.resource.data.files.size() < 200;
+    }
+
+    match /patients/{patientId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && validPatient();
+      allow delete: if signedIn();
+    }
+
+    // أي مسار تاني ممنوع
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
