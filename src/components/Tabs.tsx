@@ -26,7 +26,7 @@ export function Tabs({ tabs, active, onChange }: Props) {
             aria-selected={selected}
             aria-controls={`panel-${tab.id}`}
             tabIndex={selected ? 0 : -1}
-            class={`btn flex-1 !min-h-9 !gap-1 !rounded-lg !px-1.5 text-xs transition-colors duration-150 ${
+            class={`btn flex-1 !min-h-8 !gap-0.5 !rounded-lg !px-1 text-[11px] transition-colors duration-150 sm:!min-h-9 sm:!gap-1 sm:!px-1.5 sm:text-xs ${
               selected ? 'bg-primary text-white shadow-sm' : 'bg-transparent text-muted'
             }`}
             onClick={() => onChange(tab.id)}

@@ -66,12 +66,12 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
         : 'كل المرضى'
 
   return (
-    <div class="pb-24 sm:pb-8">
+    <div class="pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-8">
       <TopBar search={query} onSearch={onSearch} onAdd={openAdd} onLogout={onLogout} />
 
-      <main class="mx-auto max-w-6xl px-4 py-4">
+      <main class="mx-auto max-w-6xl px-2.5 py-2.5 sm:px-4 sm:py-4">
         <div
-          class="mb-4 flex justify-center gap-2 overflow-x-auto pb-1"
+          class="mb-2.5 flex justify-center gap-1.5 sm:mb-4 sm:gap-2"
           role="tablist"
           aria-label="فلتر الزيارات"
         >
@@ -83,7 +83,7 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                class={`btn !min-h-10 shrink-0 !rounded-full !px-4 text-sm ${
+                class={`btn !min-h-9 shrink-0 !rounded-full !px-3.5 text-xs sm:!min-h-10 sm:!px-4 sm:text-sm ${
                   active ? 'btn-primary' : 'bg-white text-muted ring-1 ring-slate-200'
                 }`}
                 onClick={() => {
@@ -97,16 +97,16 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
           })}
         </div>
 
-        <div class="mb-4 flex items-center justify-between gap-3">
-          <p class="m-0 text-sm text-muted">{title}</p>
-          <span class="inline-flex min-h-8 items-center rounded-full bg-accent/60 px-3 text-xs font-bold text-ink">
+        <div class="mb-2.5 flex items-center justify-between gap-2 sm:mb-4 sm:gap-3">
+          <p class="m-0 text-xs text-muted sm:text-sm">{title}</p>
+          <span class="inline-flex min-h-7 items-center rounded-full bg-accent/60 px-2.5 text-[10px] font-bold text-ink sm:min-h-8 sm:px-3 sm:text-xs">
             {filtered.length} مريض
           </span>
         </div>
 
         {slice.length === 0 ? (
           <EmptyState
-            icon={<IconUsers size={28} />}
+            icon={<IconUsers size={24} />}
             text={
               visitFilter === 'today'
                 ? 'لا يوجد مواعيد النهاردة'
@@ -114,7 +114,7 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
             }
           />
         ) : (
-          <div class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+          <div class="grid grid-cols-2 gap-1.5 sm:gap-3 lg:grid-cols-3">
             {slice.map((p) => (
               <PatientCard key={p.id} patient={p} onOpen={onOpenPatient} />
             ))}
@@ -122,10 +122,10 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
         )}
 
         {hasMore && (
-          <div class="mt-6 flex justify-center">
+          <div class="mt-4 flex justify-center sm:mt-6">
             <button
               type="button"
-              class="btn btn-ghost ring-1 ring-slate-200"
+              class="btn btn-ghost !min-h-9 text-xs ring-1 ring-slate-200 sm:!min-h-11 sm:text-sm"
               onClick={() => setVisible((v) => v + PAGE)}
             >
               عرض المزيد
@@ -136,12 +136,15 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
 
       <button
         type="button"
-        class="btn btn-primary fab-mobile fixed z-20 h-14 w-14 !rounded-full !p-0 shadow-lg"
-        style={{ bottom: 'max(1.25rem, env(safe-area-inset-bottom))', left: '1.25rem' }}
+        class="btn btn-primary fab-mobile fixed z-20 h-12 w-12 !rounded-full !p-0 shadow-lg sm:h-14 sm:w-14"
+        style={{
+          bottom: 'max(1rem, env(safe-area-inset-bottom))',
+          left: 'max(0.85rem, env(safe-area-inset-left))',
+        }}
         onClick={openAdd}
         aria-label="إضافة مريض"
       >
-        <IconPlus size={26} />
+        <IconPlus size={22} />
       </button>
 
       <PatientForm open={formOpen} onClose={closeForm} onSave={onSave} />

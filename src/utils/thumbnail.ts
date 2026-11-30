@@ -1,22 +1,33 @@
 const MAX = 240
 const QUALITY = 0.7
 
-/** Create a small JPEG thumbnail via canvas. PDFs get an empty thumb. */
+/** Create a small JPEG thumbnail via canvas. PDFs / HEIC get an empty thumb if undecodable. */
 export async function createThumbnail(file: File): Promise<{ thumbUrl: string; isPdf: boolean }> {
-  if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+  const lower = file.name.toLowerCase()
+  if (file.type === 'application/pdf' || lower.endsWith('.pdf')) {
     return { thumbUrl: '', isPdf: true }
+  }
+
+  // بعض أجهزة آيفون ترسل HEIC والكانفس مش بيفكّها — نرفع الأصل بدون مصغّر
+  if (
+    file.type === 'image/heic' ||
+    file.type === 'image/heif' ||
+    lower.endsWith('.heic') ||
+    lower.endsWith('.heif')
+  ) {
+    return { thumbUrl: '', isPdf: false }
   }
 
   const objectUrl = URL.createObjectURL(file)
   try {
     const img = await loadImage(objectUrl)
-    const { w, h } = fit(img.naturalWidth, img.naturalHeight, MAX)
+    const { w, h } = fit(img.naturalWidth || MAX, img.naturalHeight || MAX, MAX)
     const canvas = document.createElement('canvas')
-    canvas.width = w
-    canvas.height = h
+    canvas.width = Math.max(1, w)
+    canvas.height = Math.max(1, h)
     const ctx = canvas.getContext('2d')
     if (!ctx) return { thumbUrl: '', isPdf: false }
-    ctx.drawImage(img, 0, 0, w, h)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     return { thumbUrl: canvas.toDataURL('image/jpeg', QUALITY), isPdf: false }
   } catch {
     return { thumbUrl: '', isPdf: false }

@@ -4,6 +4,7 @@ import { usePatient } from '../hooks/usePatients'
 import { formatAge } from '../utils/age'
 import {
   deleteFile,
+  markFollowupToday,
   updateFileNote,
   updatePatient,
   uploadPatientFile,
@@ -15,8 +16,8 @@ import { UploadZone } from '../components/UploadZone'
 import { FileCard } from '../components/FileCard'
 import { PatientForm, type PatientFormValues } from '../components/PatientForm'
 import { Toast } from '../components/Toast'
-import { formatVisitDate, isToday, visitTypeLabel } from '../utils/visit'
-import { IconArrowRight, IconBoy, IconGirl, IconPencil } from '../icons'
+import { formatVisitDate, isToday, todayISO, visitTypeLabel } from '../utils/visit'
+import { IconArrowRight, IconBoy, IconGirl, IconPencil, IconRefresh } from '../icons'
 import { lazy, Suspense } from 'preact/compat'
 
 const Lightbox = lazy(() => import('../components/Lightbox'))
@@ -63,15 +64,24 @@ export function PatientPage({ id, onBack }: Props) {
   const onUpload = useCallback(
     async (list: File[]) => {
       setBusy(true)
+      let ok = 0
+      let fail = 0
       try {
-        for (const file of list) {
-          const { thumbUrl, isPdf } = await createThumbnail(file)
-          const entry = await uploadPatientFile(id, tab, file, thumbUrl, isPdf)
-          setFullUrl(entry.id, file)
+        const { normalizeUploadFile } = await import('../utils/fileNormalize')
+        for (const raw of list) {
+          try {
+            const file = normalizeUploadFile(raw)
+            const { thumbUrl, isPdf } = await createThumbnail(file)
+            const entry = await uploadPatientFile(id, tab, file, thumbUrl, isPdf)
+            setFullUrl(entry.id, file)
+            ok++
+          } catch {
+            fail++
+          }
         }
-        setToast('تم رفع الملف')
-      } catch {
-        setToast('تعذر رفع الملف — تحقق من Storage')
+        if (ok && !fail) setToast(ok === 1 ? 'تم رفع الملف' : `تم رفع ${ok} ملفات`)
+        else if (ok && fail) setToast(`تم رفع ${ok} وتعذر ${fail}`)
+        else setToast('تعذر رفع الملف — تحقق من Storage والقواعد')
       } finally {
         setBusy(false)
       }
@@ -91,6 +101,15 @@ export function PatientPage({ id, onBack }: Props) {
     [id],
   )
 
+  const onFollowup = useCallback(async () => {
+    try {
+      await markFollowupToday(id)
+      setToast('تم تسجيل إعادة النهاردة')
+    } catch {
+      setToast('تعذر تسجيل الإعادة')
+    }
+  }, [id])
+
   if (!patient) {
     return (
       <div class="mx-auto max-w-lg px-4 py-16 text-center">
@@ -107,48 +126,48 @@ export function PatientPage({ id, onBack }: Props) {
   const theme = girl ? 'theme-girl page-theme-girl' : 'theme-boy page-theme-boy'
 
   return (
-    <div class={`min-h-dvh ${theme}`}>
-      <div class="mx-auto flex max-w-3xl flex-col gap-2.5 px-3 py-3 sm:px-4 sm:py-4">
-        <div class="flex items-center justify-between gap-2">
+    <div class={`min-h-dvh pb-[env(safe-area-inset-bottom)] ${theme}`}>
+      <div class="mx-auto flex max-w-3xl flex-col gap-2 px-2.5 py-2 sm:gap-2.5 sm:px-4 sm:py-4">
+        <div class="flex items-center justify-between gap-2 pt-[env(safe-area-inset-top)]">
           <button
             type="button"
-            class="btn btn-ghost !min-h-9 !gap-1 !px-2 !text-sm bg-white/70"
+            class="btn btn-ghost !min-h-8 !gap-1 !px-2 !text-xs bg-white/70 sm:!min-h-9 sm:!text-sm"
             onClick={onBack}
           >
-            <IconArrowRight size={16} class="rotate-180" />
+            <IconArrowRight size={14} class="rotate-180" />
             رجوع
           </button>
           <button
             type="button"
-            class="btn btn-ghost !min-h-9 !w-9 shrink-0 !rounded-full !p-0 bg-white/70"
+            class="btn btn-ghost !min-h-8 !w-8 shrink-0 !rounded-full !p-0 bg-white/70 sm:!min-h-9 sm:!w-9"
             aria-label="تعديل البيانات"
             onClick={() => setEditOpen(true)}
           >
-            <IconPencil size={16} />
+            <IconPencil size={14} />
           </button>
         </div>
 
-        <section class="card !rounded-2xl p-3">
-          <div class="flex items-start gap-3">
+        <section class="card !rounded-xl p-2.5 sm:!rounded-2xl sm:p-3">
+          <div class="flex items-start gap-2.5 sm:gap-3">
             <div
-              class="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xl font-bold text-primary"
+              class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-lg font-bold text-primary sm:h-12 sm:w-12 sm:text-xl"
               aria-hidden="true"
             >
               {letter}
               <span
-                class={`absolute -bottom-0.5 -left-0.5 flex h-5 w-5 items-center justify-center rounded-full text-white ${
+                class={`absolute -bottom-0.5 -left-0.5 flex h-4 w-4 items-center justify-center rounded-full text-white sm:h-5 sm:w-5 ${
                   girl ? 'bg-girl' : 'bg-boy'
                 }`}
               >
-                {girl ? <IconGirl size={11} /> : <IconBoy size={11} />}
+                {girl ? <IconGirl size={10} /> : <IconBoy size={10} />}
               </span>
             </div>
 
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="m-0 text-lg font-bold leading-tight text-ink">{patient.name}</h2>
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 class="m-0 text-base font-bold leading-tight text-ink sm:text-lg">{patient.name}</h2>
                 <span
-                  class={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  class={`inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:px-2 sm:text-[11px] ${
                     girl ? 'bg-girl-soft text-girl' : 'bg-boy-soft text-boy'
                   }`}
                 >
@@ -157,14 +176,16 @@ export function PatientPage({ id, onBack }: Props) {
               </div>
 
               {patient.diagnosis ? (
-                <p class="m-0 mt-1 text-sm font-bold text-primary">{patient.diagnosis}</p>
+                <p class="m-0 mt-0.5 text-xs font-bold text-primary sm:mt-1 sm:text-sm">
+                  {patient.diagnosis}
+                </p>
               ) : (
-                <p class="m-0 mt-1 text-xs text-muted">بدون تشخيص</p>
+                <p class="m-0 mt-0.5 text-[10px] text-muted sm:mt-1 sm:text-xs">بدون تشخيص</p>
               )}
 
-              <div class="mt-2 flex flex-wrap items-center gap-1.5">
+              <div class="mt-1.5 flex flex-wrap items-center gap-1 sm:mt-2 sm:gap-1.5">
                 <span
-                  class={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  class={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold sm:px-2.5 sm:text-[11px] ${
                     patient.visitType === 'followup'
                       ? 'bg-accent text-ink'
                       : 'bg-primary/10 text-primary'
@@ -173,7 +194,7 @@ export function PatientPage({ id, onBack }: Props) {
                   {visitTypeLabel(patient.visitType)}
                 </span>
                 <span
-                  class={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  class={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold sm:px-2.5 sm:text-[11px] ${
                     isToday(patient.visitDate) ? 'bg-primary text-white' : 'bg-slate-100 text-muted'
                   }`}
                 >
@@ -183,24 +204,40 @@ export function PatientPage({ id, onBack }: Props) {
             </div>
           </div>
 
-          <div class="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 text-xs">
-            <div class="rounded-xl bg-slate-50 px-2.5 py-1.5">
-              <div class="text-[10px] font-bold text-muted">السن</div>
+          <div class="mt-2 grid grid-cols-2 gap-1.5 border-t border-slate-100 pt-2 text-[11px] sm:mt-3 sm:gap-2 sm:pt-2.5 sm:text-xs">
+            <div class="rounded-lg bg-slate-50 px-2 py-1.5 sm:rounded-xl sm:px-2.5">
+              <div class="text-[9px] font-bold text-muted sm:text-[10px]">السن</div>
               <div class="mt-0.5 font-bold text-ink">{formatAge(patient.age)}</div>
             </div>
-            <div class="rounded-xl bg-slate-50 px-2.5 py-1.5">
-              <div class="text-[10px] font-bold text-muted">التليفون</div>
-              <div class="phone-ltr mt-0.5 font-bold text-ink" dir="ltr">
+            <div class="rounded-lg bg-slate-50 px-2 py-1.5 sm:rounded-xl sm:px-2.5">
+              <div class="text-[9px] font-bold text-muted sm:text-[10px]">التليفون</div>
+              <div class="phone-ltr mt-0.5 truncate font-bold text-ink" dir="ltr">
                 {patient.phone || '—'}
               </div>
             </div>
             {patient.address && (
-              <div class="col-span-2 rounded-xl bg-slate-50 px-2.5 py-1.5">
-                <div class="text-[10px] font-bold text-muted">العنوان</div>
+              <div class="col-span-2 rounded-lg bg-slate-50 px-2 py-1.5 sm:rounded-xl sm:px-2.5">
+                <div class="text-[9px] font-bold text-muted sm:text-[10px]">العنوان</div>
                 <div class="mt-0.5 font-bold text-ink">{patient.address}</div>
               </div>
             )}
           </div>
+
+          {!(patient.visitType === 'followup' && patient.visitDate === todayISO()) ? (
+            <button
+              type="button"
+              class="btn mt-2.5 w-full !min-h-10 !gap-2 !rounded-xl !border-2 !border-dashed !border-primary/40 !bg-primary/5 !px-3 text-sm font-bold text-primary hover:!bg-primary/10 sm:!min-h-11"
+              onClick={() => void onFollowup()}
+            >
+              <IconRefresh size={16} />
+              جه إعادة النهاردة
+            </button>
+          ) : (
+            <div class="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-accent/50 px-3 py-2 text-xs font-bold text-ink">
+              <IconRefresh size={14} />
+              مسجّل كإعادة النهاردة
+            </div>
+          )}
         </section>
 
         <div class="mx-auto w-full max-w-lg">
@@ -219,12 +256,14 @@ export function PatientPage({ id, onBack }: Props) {
           role="tabpanel"
           id={`panel-${tab}`}
           aria-labelledby={`tab-${tab}`}
-          class="mx-auto flex w-full max-w-lg flex-col gap-2"
+          class="mx-auto flex w-full max-w-lg flex-col gap-1.5 sm:gap-2"
         >
           <UploadZone onFiles={onUpload} busy={busy} />
 
           {files.length === 0 ? (
-            <p class="m-0 py-2 text-center text-xs text-muted">لا توجد ملفات بعد</p>
+            <p class="m-0 py-1.5 text-center text-[11px] text-muted sm:py-2 sm:text-xs">
+              لا توجد ملفات بعد
+            </p>
           ) : (
             files.map((f) => (
               <FileCard

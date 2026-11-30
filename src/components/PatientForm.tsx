@@ -118,7 +118,7 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
 
   return (
     <div
-      class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-2 sm:p-4"
+      class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-3 sm:p-4"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
@@ -128,24 +128,25 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        class="fade-in flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+        class="fade-in flex max-h-[min(92dvh,100%)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-3 py-2.5 sm:px-5 sm:py-3">
-          <h2 id={titleId} class="m-0 text-base font-bold sm:text-lg">
+        <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-3 py-2 sm:px-5 sm:py-3">
+          <h2 id={titleId} class="m-0 text-sm font-bold sm:text-lg">
             {editing ? 'تعديل بيانات المريض' : 'إضافة مريض'}
           </h2>
           <button
             type="button"
-            class="btn btn-ghost !min-h-10 !w-10 !rounded-full !p-0"
+            class="btn btn-ghost !min-h-9 !w-9 !rounded-full !p-0 sm:!min-h-10 sm:!w-10"
             onClick={onClose}
             aria-label="إغلاق"
           >
-            <IconX size={18} />
+            <IconX size={16} />
           </button>
         </div>
 
-        <form class="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
-          <div class="patient-form-grid grid grid-cols-2 gap-2.5 px-3 py-3 sm:gap-x-5 sm:gap-y-4 sm:px-5 sm:py-4">
+        <form class="flex min-h-0 flex-1 flex-col overflow-hidden" onSubmit={submit} noValidate>
+          <div class="patient-form-grid grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto overscroll-contain px-2.5 py-2.5 sm:gap-x-5 sm:gap-y-4 sm:px-5 sm:py-4">
             <Field label="اسم الطفل" error={errors.name} required>
               <input
                 ref={firstRef}
@@ -163,7 +164,7 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
               <div class="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
-                  class={`btn !min-h-10 !rounded-xl !px-2 text-sm ring-2 transition-colors duration-150 ${
+                  class={`btn !min-h-9 !rounded-lg !px-1.5 text-xs ring-2 transition-colors duration-150 sm:!min-h-10 sm:!rounded-xl sm:!px-2 sm:text-sm ${
                     gender === 'boy'
                       ? 'bg-boy-soft text-boy ring-boy'
                       : 'bg-white text-muted ring-slate-200'
@@ -171,12 +172,12 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
                   onClick={() => setGender('boy')}
                   aria-pressed={gender === 'boy'}
                 >
-                  <IconBoy size={16} />
+                  <IconBoy size={14} />
                   ولد
                 </button>
                 <button
                   type="button"
-                  class={`btn !min-h-10 !rounded-xl !px-2 text-sm ring-2 transition-colors duration-150 ${
+                  class={`btn !min-h-9 !rounded-lg !px-1.5 text-xs ring-2 transition-colors duration-150 sm:!min-h-10 sm:!rounded-xl sm:!px-2 sm:text-sm ${
                     gender === 'girl'
                       ? 'bg-girl-soft text-girl ring-girl'
                       : 'bg-white text-muted ring-slate-200'
@@ -184,20 +185,11 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
                   onClick={() => setGender('girl')}
                   aria-pressed={gender === 'girl'}
                 >
-                  <IconGirl size={16} />
+                  <IconGirl size={14} />
                   بنت
                 </button>
               </div>
             </fieldset>
-
-            <Field label="التشخيص">
-              <input
-                class="input input-compact"
-                value={diagnosis}
-                onInput={(e) => setDiagnosis((e.target as HTMLInputElement).value)}
-                placeholder="التشخيص..."
-              />
-            </Field>
 
             <fieldset class="m-0 border-0 p-0">
               <legend class="mb-1 text-xs font-bold text-ink sm:mb-1.5 sm:text-sm">
@@ -221,79 +213,111 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
                 <span class="text-xs font-bold sm:text-sm">حديث الولادة</span>
               </label>
               {age.newborn ? (
-                <input
-                  class={`input input-compact ${errors.age ? 'input-error' : ''}`}
-                  type="number"
-                  min={0}
-                  max={60}
-                  value={age.days}
-                  placeholder="أيام"
-                  onInput={(e) =>
-                    setAge((a) => ({ ...a, days: Number((e.target as HTMLInputElement).value) }))
-                  }
-                />
-              ) : (
-                <div class="grid grid-cols-2 gap-1.5">
+                <label class="min-w-0">
+                  <span class="mb-0.5 block text-[10px] font-bold text-muted">اليوم</span>
                   <input
                     class={`input input-compact ${errors.age ? 'input-error' : ''}`}
                     type="number"
                     min={0}
-                    max={18}
-                    value={age.years}
-                    placeholder="سنوات"
-                    aria-label="سنوات"
-                    onInput={(e) =>
-                      setAge((a) => ({ ...a, years: Number((e.target as HTMLInputElement).value) }))
-                    }
-                  />
-                  <input
-                    class="input input-compact"
-                    type="number"
-                    min={0}
-                    max={11}
-                    value={age.months}
-                    placeholder="شهور"
-                    aria-label="شهور"
+                    max={60}
+                    value={age.days || ''}
+                    placeholder="يوم"
+                    aria-label="اليوم"
                     onInput={(e) =>
                       setAge((a) => ({
                         ...a,
-                        months: Number((e.target as HTMLInputElement).value),
+                        days: Number((e.target as HTMLInputElement).value) || 0,
                       }))
                     }
                   />
+                </label>
+              ) : (
+                <div class="grid grid-cols-2 gap-1.5">
+                  <label class="min-w-0">
+                    <span class="mb-0.5 block text-[10px] font-bold text-muted">السنة</span>
+                    <input
+                      class={`input input-compact ${errors.age ? 'input-error' : ''}`}
+                      type="number"
+                      min={0}
+                      max={18}
+                      value={age.years || ''}
+                      placeholder="سنة"
+                      aria-label="السنة"
+                      onInput={(e) =>
+                        setAge((a) => ({
+                          ...a,
+                          years: Number((e.target as HTMLInputElement).value) || 0,
+                        }))
+                      }
+                    />
+                  </label>
+                  <label class="min-w-0">
+                    <span class="mb-0.5 block text-[10px] font-bold text-muted">الشهر</span>
+                    <input
+                      class="input input-compact"
+                      type="number"
+                      min={0}
+                      max={11}
+                      value={age.months || ''}
+                      placeholder="شهر"
+                      aria-label="الشهر"
+                      onInput={(e) =>
+                        setAge((a) => ({
+                          ...a,
+                          months: Number((e.target as HTMLInputElement).value) || 0,
+                        }))
+                      }
+                    />
+                  </label>
                 </div>
               )}
               {errors.age && <p class="mt-1 m-0 text-xs text-danger">{errors.age}</p>}
             </fieldset>
 
-            <Field label="العنوان">
-              <input
-                class="input input-compact"
-                value={address}
-                onInput={(e) => setAddress((e.target as HTMLInputElement).value)}
-                autocomplete="street-address"
-                placeholder="العنوان"
-              />
-            </Field>
+            <div class="flex min-w-0 flex-col gap-2">
+              <Field label="العنوان">
+                <input
+                  class="input input-compact"
+                  value={address}
+                  onInput={(e) => setAddress((e.target as HTMLInputElement).value)}
+                  autocomplete="street-address"
+                  placeholder="العنوان"
+                />
+              </Field>
+              <Field label="رقم التليفون" error={errors.phone} required>
+                <input
+                  class={`input input-compact text-left ${errors.phone ? 'input-error' : ''}`}
+                  dir="ltr"
+                  inputMode="tel"
+                  value={phone}
+                  onInput={(e) => setPhone((e.target as HTMLInputElement).value)}
+                  placeholder="01XXXXXXXXX"
+                  autocomplete="tel"
+                />
+              </Field>
+            </div>
 
-            <Field label="رقم التليفون" error={errors.phone} required>
-              <input
-                class={`input input-compact text-left ${errors.phone ? 'input-error' : ''}`}
-                dir="ltr"
-                inputMode="tel"
-                value={phone}
-                onInput={(e) => setPhone((e.target as HTMLInputElement).value)}
-                placeholder="01XXXXXXXXX"
-                autocomplete="tel"
-              />
-            </Field>
+            <div class="col-span-2">
+              <Field label="التشخيص">
+                <input
+                  class="input input-compact"
+                  value={diagnosis}
+                  onInput={(e) => setDiagnosis((e.target as HTMLInputElement).value)}
+                  placeholder="التشخيص..."
+                />
+              </Field>
+            </div>
           </div>
 
-          <div class="mt-auto flex shrink-0 gap-2 border-t border-slate-100 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
-            <button type="submit" class="btn btn-primary flex-1 !min-h-11">
+          <div class="mt-auto flex shrink-0 gap-2 border-t border-slate-100 px-2.5 py-2 sm:gap-3 sm:px-5 sm:py-3">
+            <button type="submit" class="btn btn-primary flex-1 !min-h-10 text-sm sm:!min-h-11">
               حفظ
             </button>
-            <button type="button" class="btn btn-ghost flex-1 !min-h-11" onClick={onClose}>
+            <button
+              type="button"
+              class="btn btn-ghost flex-1 !min-h-10 text-sm sm:!min-h-11"
+              onClick={onClose}
+            >
               إلغاء
             </button>
           </div>

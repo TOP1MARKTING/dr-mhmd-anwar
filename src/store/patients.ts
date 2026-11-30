@@ -171,6 +171,14 @@ export async function updatePatient(id: string, draft: PatientDraft): Promise<vo
   })
 }
 
+/** تسجيل زيارة إعادة لليوم */
+export async function markFollowupToday(id: string): Promise<void> {
+  await updateDoc(doc(db, 'patients', id), {
+    visitType: 'followup' as VisitType,
+    visitDate: todayISO(),
+  })
+}
+
 export async function addFile(patientId: string, file: PatientFile): Promise<void> {
   const patient = getPatient(patientId)
   if (!patient) throw new Error('patient not found')
@@ -212,21 +220,32 @@ export async function uploadPatientFile(
   thumbUrl: string,
   isPdf: boolean,
 ): Promise<PatientFile> {
+  const { normalizeUploadFile } = await import('../utils/fileNormalize')
+  const normalized = normalizeUploadFile(file)
+  const contentType = normalized.type || (isPdf ? 'application/pdf' : 'image/jpeg')
+
+  if (normalized.size > 20 * 1024 * 1024) {
+    throw new Error('file too large')
+  }
+
   const fileId = uid('f')
-  const safeName = file.name.replace(/[^\w.\-ء-ي]+/g, '_')
+  const safeName = normalized.name.replace(/[^\w.\-ء-ي]+/g, '_') || 'file'
   const storagePath = `patients/${patientId}/${kind}/${fileId}_${safeName}`
   const storageRef = ref(storage, storagePath)
-  await uploadBytes(storageRef, file, { contentType: file.type || undefined })
+  await uploadBytes(storageRef, normalized, { contentType })
   const url = await getDownloadURL(storageRef)
+
+  // قص الـ thumbnail لو كبير عشان ما يتخطاش حجم مستند Firestore
+  const safeThumb = thumbUrl.length > 180_000 ? '' : thumbUrl
 
   const entry: PatientFile = {
     id: fileId,
     kind,
-    name: file.name,
-    mime: file.type || (isPdf ? 'application/pdf' : 'image/*'),
+    name: normalized.name,
+    mime: contentType,
     uploadedAt: new Date().toISOString(),
     note: '',
-    thumbUrl,
+    thumbUrl: safeThumb,
     isPdf,
     url,
     storagePath,

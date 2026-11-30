@@ -35,7 +35,7 @@ export function LoginPage({ onSuccess }: Props) {
   }
 
   return (
-    <div class="login-page relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-6 sm:py-10">
+    <div class="login-page relative flex min-h-dvh items-center justify-center overflow-x-hidden overflow-y-auto px-3 py-3 sm:px-4 sm:py-10">
       {/* زينة خلفية أطفال خفيفة */}
       <div class="login-decor" aria-hidden="true">
         <span class="decor decor-balloon decor-a" />
@@ -72,18 +72,20 @@ export function LoginPage({ onSuccess }: Props) {
 
         {/* فورم الدخول — يمين */}
         <section class="login-card" dir="rtl">
-          <div class="mb-5 text-center">
+          <div class="mb-3 text-center sm:mb-5">
             <div
-              class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary"
+              class="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary sm:mb-3 sm:h-14 sm:w-14 sm:rounded-2xl"
               aria-hidden="true"
             >
-              <IconClinicLogo size={28} />
+              <IconClinicLogo size={22} />
             </div>
-            <h1 class="m-0 text-xl font-bold text-ink sm:text-2xl">عيادة د. محمد أنور</h1>
-            <p class="mt-1 mb-0 text-sm text-muted">أطفال وحديثي الولادة — تسجيل الدخول</p>
+            <h1 class="m-0 text-lg font-bold text-ink sm:text-2xl">عيادة د. محمد أنور</h1>
+            <p class="mt-0.5 mb-0 text-xs text-muted sm:mt-1 sm:text-sm">
+              أطفال وحديثي الولادة — تسجيل الدخول
+            </p>
           </div>
 
-          <form class="flex flex-col gap-4" onSubmit={submit} noValidate aria-labelledby="login-title">
+          <form class="flex flex-col gap-3 sm:gap-4" onSubmit={submit} noValidate aria-labelledby="login-title">
             <h2 id="login-title" class="sr-only">
               نموذج تسجيل الدخول
             </h2>
@@ -146,7 +148,11 @@ export function LoginPage({ onSuccess }: Props) {
               </p>
             )}
 
-            <button type="submit" class="btn btn-primary w-full !min-h-12 text-base" disabled={busy}>
+            <button
+              type="submit"
+              class="btn btn-primary w-full !min-h-11 text-sm sm:!min-h-12 sm:text-base"
+              disabled={busy}
+            >
               {busy ? 'جاري الدخول...' : 'تسجيل الدخول'}
             </button>
           </form>
