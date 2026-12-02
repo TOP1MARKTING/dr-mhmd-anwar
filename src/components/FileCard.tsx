@@ -39,6 +39,7 @@ export function FileCard({ file, onPreview, onNote, onDelete }: Props) {
   const openPreview = () => {
     const full = getFullUrl(file.id) || file.url || file.thumbUrl
     if (file.isPdf && file.url) {
+      // data URL أو رابط — افتح في تاب جديدة
       window.open(file.url, '_blank', 'noopener,noreferrer')
       return
     }

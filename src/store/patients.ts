@@ -8,13 +8,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore'
-import {
-  deleteObject,
-  getDownloadURL,
-  ref,
-  uploadBytes,
-} from 'firebase/storage'
-import { db, storage } from '../lib/firebase'
+import { db } from '../lib/firebase'
 import type { Patient, PatientFile, AgeInput, Gender, VisitType } from '../types'
 import { buildSearchIndex } from '../utils/age'
 import { uid } from '../utils/id'
@@ -200,80 +194,39 @@ export async function updateFileNote(
 export async function deleteFile(patientId: string, fileId: string): Promise<void> {
   const patient = getPatient(patientId)
   if (!patient) return
-  const target = patient.files.find((f) => f.id === fileId)
-  if (target?.storagePath) {
-    try {
-      await deleteObject(ref(storage, target.storagePath))
-    } catch {
-      /* قد يكون الملف محذوفاً مسبقاً */
-    }
-  }
   const files = patient.files.filter((f) => f.id !== fileId)
   await updateDoc(doc(db, 'patients', patientId), { files })
 }
 
-/** رفع ملف إلى Storage ثم حفظ الميتاداتا في Firestore */
+/** ضغط الصورة/الملف وحفظه داخل Firestore مباشرة (من غير Storage مدفوع) */
 export async function uploadPatientFile(
   patientId: string,
   kind: PatientFile['kind'],
   file: File,
-  thumbUrl: string,
-  isPdf: boolean,
 ): Promise<PatientFile> {
-  const { normalizeUploadFile } = await import('../utils/fileNormalize')
-  const normalized = normalizeUploadFile(file)
-  const contentType = normalized.type || (isPdf ? 'application/pdf' : 'image/jpeg')
-
-  if (normalized.size > 20 * 1024 * 1024) {
-    throw new Error('file too large')
-  }
-
-  const fileId = uid('f')
-  const safeName = normalized.name.replace(/[^\w.\-ء-ي]+/g, '_') || 'file'
-  const storagePath = `patients/${patientId}/${kind}/${fileId}_${safeName}`
-  const storageRef = ref(storage, storagePath)
-  await uploadBytes(storageRef, normalized, { contentType })
-  const url = await getDownloadURL(storageRef)
-
-  // قص الـ thumbnail لو كبير عشان ما يتخطاش حجم مستند Firestore
-  const safeThumb = thumbUrl.length > 180_000 ? '' : thumbUrl
+  const { prepareFirestoreFile } = await import('../utils/imageUpload')
+  const prepared = await prepareFirestoreFile(file)
 
   const entry: PatientFile = {
-    id: fileId,
+    id: uid('f'),
     kind,
-    name: normalized.name,
-    mime: contentType,
+    name: prepared.fileName,
+    mime: prepared.mime,
     uploadedAt: new Date().toISOString(),
     note: '',
-    thumbUrl: safeThumb,
-    isPdf,
-    url,
-    storagePath,
+    thumbUrl: prepared.thumbUrl,
+    isPdf: prepared.isPdf,
+    url: prepared.dataUrl,
   }
   await addFile(patientId, entry)
   return entry
 }
 
-/** حذف كل المرضى من Firestore (وملفات Storage المرتبطة إن وُجدت) */
+/** حذف كل المرضى من Firestore */
 export async function deleteAllPatients(): Promise<number> {
   const snap = await getDocs(collection(db, 'patients'))
   let count = 0
 
-  for (const d of snap.docs) {
-    const data = d.data() as { files?: PatientFile[] }
-    const files = Array.isArray(data.files) ? data.files : []
-    for (const f of files) {
-      if (f.storagePath) {
-        try {
-          await deleteObject(ref(storage, f.storagePath))
-        } catch {
-          /* ignore missing */
-        }
-      }
-    }
-  }
-
-  // حذف المستندات على دفعات (حد Firestore 500)
   const docs = snap.docs
   for (let i = 0; i < docs.length; i += 450) {
     const batch = writeBatch(db)

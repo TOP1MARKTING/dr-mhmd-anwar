@@ -58,7 +58,7 @@ export function UploadZone({ onFiles, busy }: Props) {
         </button>
       </div>
       <p class="m-0 mt-1.5 text-center text-[10px] text-muted">
-        {busy ? 'جاري الرفع...' : 'صور أو PDF — من الجهاز أو الكاميرا'}
+        {busy ? 'جاري الحفظ...' : 'صور أو PDF صغير — يتحفظ في الحساب مباشرة'}
       </p>
 
       <input

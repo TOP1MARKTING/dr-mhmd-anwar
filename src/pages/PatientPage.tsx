@@ -10,7 +10,8 @@ import {
   uploadPatientFile,
   countByKind,
 } from '../store/patients'
-import { createThumbnail, revokeFullUrl, setFullUrl } from '../utils/thumbnail'
+import { uploadErrorMessage } from '../utils/imageUpload'
+import { revokeFullUrl, setFullUrl } from '../utils/thumbnail'
 import { Tabs } from '../components/Tabs'
 import { UploadZone } from '../components/UploadZone'
 import { FileCard } from '../components/FileCard'
@@ -65,23 +66,21 @@ export function PatientPage({ id, onBack }: Props) {
     async (list: File[]) => {
       setBusy(true)
       let ok = 0
-      let fail = 0
+      let lastError: unknown = null
       try {
-        const { normalizeUploadFile } = await import('../utils/fileNormalize')
         for (const raw of list) {
           try {
-            const file = normalizeUploadFile(raw)
-            const { thumbUrl, isPdf } = await createThumbnail(file)
-            const entry = await uploadPatientFile(id, tab, file, thumbUrl, isPdf)
-            setFullUrl(entry.id, file)
+            const entry = await uploadPatientFile(id, tab, raw)
+            setFullUrl(entry.id, raw)
             ok++
-          } catch {
-            fail++
+          } catch (err) {
+            lastError = err
+            console.error('upload failed', err)
           }
         }
-        if (ok && !fail) setToast(ok === 1 ? 'تم رفع الملف' : `تم رفع ${ok} ملفات`)
-        else if (ok && fail) setToast(`تم رفع ${ok} وتعذر ${fail}`)
-        else setToast('تعذر رفع الملف — تحقق من Storage والقواعد')
+        if (ok === list.length) setToast(ok === 1 ? 'تم حفظ الملف' : `تم حفظ ${ok} ملفات`)
+        else if (ok > 0) setToast(`تم حفظ ${ok} من ${list.length}`)
+        else setToast(uploadErrorMessage(lastError))
       } finally {
         setBusy(false)
       }
