@@ -76,20 +76,20 @@ export function LoginPage({ onSuccess }: Props) {
 
         {/* فورم الدخول — يمين */}
         <section class="login-card" dir="rtl">
-          <div class="mb-3 text-center sm:mb-5">
+          <div class="mb-2 text-center sm:mb-5">
             <div
-              class="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary sm:mb-3 sm:h-14 sm:w-14 sm:rounded-2xl"
+              class="mx-auto mb-1.5 flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary sm:mb-3 sm:h-14 sm:w-14 sm:rounded-2xl"
               aria-hidden="true"
             >
-              <IconClinicLogo size={22} />
+              <IconClinicLogo size={18} />
             </div>
-            <h1 class="m-0 text-lg font-bold text-ink sm:text-2xl">عيادة د. محمد أنور</h1>
-            <p class="mt-0.5 mb-0 text-xs text-muted sm:mt-1 sm:text-sm">
+            <h1 class="m-0 text-base font-bold text-ink sm:text-2xl">عيادة د. محمد أنور</h1>
+            <p class="mt-0.5 mb-0 text-[11px] text-muted sm:mt-1 sm:text-sm">
               أطفال وحديثي الولادة — تسجيل الدخول
             </p>
           </div>
 
-          <form class="flex flex-col gap-3 sm:gap-4" onSubmit={submit} noValidate aria-labelledby="login-title">
+          <form class="flex flex-col gap-2.5 sm:gap-4" onSubmit={submit} noValidate aria-labelledby="login-title">
             <h2 id="login-title" class="sr-only">
               نموذج تسجيل الدخول
             </h2>

@@ -159,20 +159,22 @@ body {
   }
 
   .doctor-panel {
-    border-radius: 20px;
-    min-height: 140px;
+    border-radius: 16px;
+    min-height: 0;
+    height: 140px;
   }
 
   .doctor-panel img {
-    min-height: 140px;
-    max-height: 24vh;
+    min-height: 0;
+    max-height: none;
+    height: 100%;
     object-position: 50% 10%;
   }
 
   .doctor-panel-meta {
-    right: 0.85rem;
-    left: 0.85rem;
-    bottom: 0.75rem;
+    right: 0.75rem;
+    left: 0.75rem;
+    bottom: 0.6rem;
   }
 
   .doctor-panel-meta p {
@@ -180,8 +182,8 @@ body {
   }
 
   .login-card {
-    border-radius: 20px;
-    padding: 1rem 0.95rem;
+    border-radius: 18px;
+    padding: 0.85rem 0.9rem;
   }
 
   .login-field {
