@@ -90,6 +90,7 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
     else if (!isValidEgyptianPhone(ph)) next.phone = 'أدخل رقم مصري صحيح (01XXXXXXXXX)'
     if (age.newborn) {
       if (age.days < 0 || Number.isNaN(age.days)) next.age = 'أدخل عدد الأيام'
+      else if (age.days > 60) next.age = 'حديث الولادة = 60 يوم كحد أقصى'
     } else if (age.years < 0 || age.months < 0 || age.months > 11) {
       next.age = 'تحقق من السنوات والشهور'
     } else if (age.years === 0 && age.months === 0 && !age.newborn) {

@@ -1,28 +1,71 @@
-import {
-  collection,
-  doc,
-  getDocs,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  writeBatch,
-  type Unsubscribe,
-} from 'firebase/firestore'
-import { db } from '../lib/firebase'
-import type { Patient, PatientFile, AgeInput, Gender, VisitType } from '../types'
-import { buildSearchIndex } from '../utils/age'
+import type { Unsubscribe } from 'firebase/firestore'
+import { getDb } from '../lib/firebase'
+import type { Patient, PatientFile, PatientVisit, AgeInput, Gender, VisitType } from '../types'
+import { buildSearchIndex, normalizeArabicSearch } from '../utils/age'
 import { uid } from '../utils/id'
 import { todayISO } from '../utils/visit'
 
 type Listener = () => void
 
+// Firestore SDK is loaded on demand (see lib/firebase getDb),
+// so the login screen never downloads it.
+
+// Lightweight list store: metadata only (no heavy image data URLs).
+// Full image data lives in `fileData` and is merged only on demand.
+const patientMap = new Map<string, Patient>()
 let patients: Patient[] = []
 let ready = false
 let unsub: Unsubscribe | null = null
+let syncGen = 0
 const listeners = new Set<Listener>()
+
+// fileId -> full data URL of legacy files stored inline in the patient doc
+// (kept out of the list rows; re-attached on every write)
+const fileData = new Map<string, string>()
+
+// fileId -> full data URL loaded from the separate `blobs` docs.
+// Never written back into the patient doc.
+const blobCache = new Map<string, string>()
 
 function emit(): void {
   listeners.forEach((l) => l())
+}
+
+function comparePatients(a: Patient, b: Patient): number {
+  if (a.visitDate !== b.visitDate) return a.visitDate.localeCompare(b.visitDate)
+  return a.name.localeCompare(b.name, 'ar')
+}
+
+function rebuildSorted(): void {
+  // New array reference only when the underlying set actually changes,
+  // so memoized cards keep their previous props.
+  patients = [...patientMap.values()].sort(comparePatients)
+}
+
+function clearPatientFiles(patient: Patient | undefined): void {
+  if (!patient) return
+  for (const f of patient.files) {
+    if (f.id) fileData.delete(f.id)
+  }
+}
+
+function isVisitDate(v: unknown): v is string {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+}
+
+/** سجل الزيارات من Firestore — ولو مش موجود (مرضى قديمين) نشتقّه من آخر زيارة */
+function parseVisits(raw: Record<string, unknown>, visitDate: string, visitType: VisitType): PatientVisit[] {
+  const list = Array.isArray(raw.visits) ? (raw.visits as unknown[]) : []
+  const visits: PatientVisit[] = []
+  for (const v of list) {
+    if (!v || typeof v !== 'object') continue
+    const r = v as Record<string, unknown>
+    if (!isVisitDate(r.date)) continue
+    visits.push({ date: r.date, type: r.type === 'followup' ? 'followup' : 'exam' })
+  }
+  if (visits.length === 0) visits.push({ date: visitDate, type: visitType })
+  visits.sort((a, b) => a.date.localeCompare(b.date))
+  return visits
 }
 
 function normalizeOne(id: string, raw: Record<string, unknown>): Patient {
@@ -37,7 +80,20 @@ function normalizeOne(id: string, raw: Record<string, unknown>): Patient {
   const diagnosis = String(raw.diagnosis ?? '')
   const gender: Gender = raw.gender === 'girl' ? 'girl' : 'boy'
   const visitType: VisitType = raw.visitType === 'followup' ? 'followup' : 'exam'
-  const files = Array.isArray(raw.files) ? (raw.files as PatientFile[]) : []
+  const visitDate = String(raw.visitDate || todayISO())
+  const visits = parseVisits(raw, visitDate, visitType)
+  const rawFiles = Array.isArray(raw.files) ? (raw.files as PatientFile[]) : []
+
+  // Split heavy data URLs out of the list row.
+  const files: PatientFile[] = rawFiles.map((f) => {
+    const url = typeof f.url === 'string' ? f.url : ''
+    if (url.startsWith('data:')) {
+      fileData.set(f.id, url)
+      const { url: _ignored, ...rest } = f
+      return { ...rest, thumbUrl: f.thumbUrl ?? '' }
+    }
+    return f
+  })
 
   return {
     id,
@@ -45,7 +101,8 @@ function normalizeOne(id: string, raw: Record<string, unknown>): Patient {
     gender,
     diagnosis,
     visitType,
-    visitDate: String(raw.visitDate || todayISO()),
+    visitDate,
+    visits,
     phone,
     address: String(raw.address ?? ''),
     age: {
@@ -67,39 +124,82 @@ function toFirestore(p: Patient): Record<string, unknown> {
     diagnosis: p.diagnosis,
     visitType: p.visitType,
     visitDate: p.visitDate,
+    visits: p.visits,
     phone: p.phone,
     address: p.address,
     age: p.age,
     createdAt: p.createdAt,
-    files: p.files,
+    files: withFullData(p.files),
   }
+}
+
+// Re-attach full data URLs before any Firestore write.
+function withFullData(files: PatientFile[]): PatientFile[] {
+  return files.map((f) => {
+    const full = fileData.get(f.id)
+    if (full) return { ...f, url: full }
+    return f
+  })
+}
+
+export function getFileDataUrl(fileId: string): string | undefined {
+  return fileData.get(fileId)
 }
 
 export function startPatientsSync(): void {
   if (unsub) return
+  const gen = ++syncGen
   ready = false
+  patientMap.clear()
+  fileData.clear()
+  blobCache.clear()
   patients = []
   emit()
 
-  unsub = onSnapshot(
-    collection(db, 'patients'),
-    (snap) => {
-      patients = snap.docs.map((d) => normalizeOne(d.id, d.data() as Record<string, unknown>))
-      ready = true
-      emit()
-    },
-    () => {
-      ready = true
-      emit()
-    },
-  )
+  void (async () => {
+    const [fs, db] = await Promise.all([import('firebase/firestore'), getDb()])
+    if (gen !== syncGen) return // stopped while loading
+    const { collection, onSnapshot } = fs
+    unsub = onSnapshot(
+      collection(db, 'patients'),
+      (snap) => {
+        const changes = snap.docChanges()
+        if (changes.length === 0 && ready) {
+          // Metadata-only tick — no need to re-render the list.
+          return
+        }
+        for (const change of changes) {
+          const id = change.doc.id
+          if (change.type === 'removed') {
+            clearPatientFiles(patientMap.get(id))
+            patientMap.delete(id)
+          } else {
+            const prev = patientMap.get(id)
+            if (prev) clearPatientFiles(prev)
+            patientMap.set(id, normalizeOne(id, change.doc.data() as Record<string, unknown>))
+          }
+        }
+        rebuildSorted()
+        ready = true
+        emit()
+      },
+      () => {
+        ready = true
+        emit()
+      },
+    )
+  })()
 }
 
 export function stopPatientsSync(): void {
+  syncGen++
   if (unsub) {
     unsub()
     unsub = null
   }
+  patientMap.clear()
+  fileData.clear()
+  blobCache.clear()
   patients = []
   ready = false
   emit()
@@ -119,7 +219,7 @@ export function isPatientsReady(): boolean {
 }
 
 export function getPatient(id: string): Patient | undefined {
-  return patients.find((p) => p.id === id)
+  return patientMap.get(id)
 }
 
 export interface PatientDraft {
@@ -134,13 +234,19 @@ export interface PatientDraft {
 }
 
 export async function addPatient(draft: PatientDraft): Promise<Patient> {
+  const [{ setDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  const firstVisit: PatientVisit = {
+    date: draft.visitDate || todayISO(),
+    type: draft.visitType === 'followup' ? 'followup' : 'exam',
+  }
   const patient: Patient = {
     id: uid('p'),
     name: draft.name.trim(),
     gender: draft.gender,
     diagnosis: draft.diagnosis.trim(),
-    visitType: draft.visitType,
-    visitDate: draft.visitDate || todayISO(),
+    visitType: firstVisit.type,
+    visitDate: firstVisit.date,
+    visits: [firstVisit],
     phone: draft.phone.trim(),
     address: draft.address.trim(),
     age: { ...draft.age },
@@ -153,6 +259,7 @@ export async function addPatient(draft: PatientDraft): Promise<Patient> {
 }
 
 export async function updatePatient(id: string, draft: PatientDraft): Promise<void> {
+  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
   await updateDoc(doc(db, 'patients', id), {
     name: draft.name.trim(),
     gender: draft.gender,
@@ -165,18 +272,27 @@ export async function updatePatient(id: string, draft: PatientDraft): Promise<vo
   })
 }
 
-/** تسجيل زيارة إعادة لليوم */
+/** تسجيل زيارة إعادة لليوم + إضافتها لسجل الزيارات */
 export async function markFollowupToday(id: string): Promise<void> {
-  await updateDoc(doc(db, 'patients', id), {
+  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  const today = todayISO()
+  const patient = getPatient(id)
+  const patch: Record<string, unknown> = {
     visitType: 'followup' as VisitType,
-    visitDate: todayISO(),
-  })
+    visitDate: today,
+  }
+  if (patient) {
+    const already = patient.visits.some((v) => v.date === today && v.type === 'followup')
+    if (!already) patch.visits = [...patient.visits, { date: today, type: 'followup' as VisitType }]
+  }
+  await updateDoc(doc(db, 'patients', id), patch)
 }
 
 export async function addFile(patientId: string, file: PatientFile): Promise<void> {
   const patient = getPatient(patientId)
   if (!patient) throw new Error('patient not found')
-  const files = [file, ...patient.files]
+  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  const files = withFullData([file, ...patient.files])
   await updateDoc(doc(db, 'patients', patientId), { files })
 }
 
@@ -187,28 +303,82 @@ export async function updateFileNote(
 ): Promise<void> {
   const patient = getPatient(patientId)
   if (!patient) return
-  const files = patient.files.map((f) => (f.id === fileId ? { ...f, note } : f))
+  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  const files = withFullData(patient.files.map((f) => (f.id === fileId ? { ...f, note } : f)))
   await updateDoc(doc(db, 'patients', patientId), { files })
 }
 
 export async function deleteFile(patientId: string, fileId: string): Promise<void> {
   const patient = getPatient(patientId)
   if (!patient) return
-  const files = patient.files.filter((f) => f.id !== fileId)
+  const target = patient.files.find((f) => f.id === fileId)
+  const [{ updateDoc, doc, deleteDoc }, db] = await Promise.all([
+    import('firebase/firestore'),
+    getDb(),
+  ])
+  const files = withFullData(patient.files.filter((f) => f.id !== fileId))
   await updateDoc(doc(db, 'patients', patientId), { files })
+  blobCache.delete(fileId)
+  if (target?.inBlob) {
+    // الصورة الكاملة في مستند منفصل — نمسحه (لو فشل مش مشكلة، المريض اتحدّث)
+    await deleteDoc(doc(db, 'patients', patientId, 'blobs', fileId)).catch(() => {})
+  }
 }
 
-/** ضغط الصورة/الملف وحفظه داخل Firestore مباشرة (من غير Storage مدفوع) */
+/** أقصى عدد ملفات للمريض الواحد (البيانات الصغيرة + الصورة المصغّرة في مستند المريض) */
+export const MAX_FILES_PER_PATIENT = 150
+/** ميزانية مستند المريض نفسه (حد Firestore 1MB) */
+const PATIENT_DOC_BUDGET = 900_000
+
+/** جيب الصورة/الـ PDF الكامل: من الذاكرة، أو من مستند الصورة المنفصل عند الطلب */
+export async function loadFileData(patientId: string, file: PatientFile): Promise<string> {
+  const inline = fileData.get(file.id) ?? file.url
+  if (inline) return inline
+  const cached = blobCache.get(file.id)
+  if (cached) return cached
+  if (!file.inBlob) return ''
+  const [{ getDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  const snap = await getDoc(doc(db, 'patients', patientId, 'blobs', file.id))
+  const data = snap.exists() ? String((snap.data() as { data?: unknown }).data ?? '') : ''
+  if (data) blobCache.set(file.id, data)
+  return data
+}
+
+/**
+ * ضغط الصورة/الملف وحفظه في Firestore المجاني:
+ * الصورة الكاملة في مستند منفصل، وفي مستند المريض بيانات صغيرة + صورة مصغّرة بس.
+ */
 export async function uploadPatientFile(
   patientId: string,
   kind: PatientFile['kind'],
   file: File,
 ): Promise<PatientFile> {
+  const patient = getPatient(patientId)
+  if (!patient) throw new Error('patient not found')
+  if (patient.files.length >= MAX_FILES_PER_PATIENT) throw new Error('too many files')
+
   const { prepareFirestoreFile } = await import('../utils/imageUpload')
   const prepared = await prepareFirestoreFile(file)
 
+  // حجم مستند المريض الحالي (ملفات قديمة مخزنة جواه + الصور المصغّرة)
+  const used = patient.files.reduce(
+    (sum, f) => sum + (fileData.get(f.id)?.length ?? 0) + (f.thumbUrl?.length ?? 0) + 400,
+    0,
+  )
+  if (used + prepared.thumbUrl.length + 400 > PATIENT_DOC_BUDGET) {
+    throw new Error('patient doc full')
+  }
+
+  const fileId = uid('f')
+  const [{ setDoc, doc, deleteDoc }, db] = await Promise.all([
+    import('firebase/firestore'),
+    getDb(),
+  ])
+  const blobRef = doc(db, 'patients', patientId, 'blobs', fileId)
+  await setDoc(blobRef, { kind, data: prepared.dataUrl, createdAt: new Date().toISOString() })
+
   const entry: PatientFile = {
-    id: uid('f'),
+    id: fileId,
     kind,
     name: prepared.fileName,
     mime: prepared.mime,
@@ -216,32 +386,18 @@ export async function uploadPatientFile(
     note: '',
     thumbUrl: prepared.thumbUrl,
     isPdf: prepared.isPdf,
-    url: prepared.dataUrl,
+    inBlob: true,
   }
-  await addFile(patientId, entry)
+  try {
+    await addFile(patientId, entry)
+  } catch (err) {
+    await deleteDoc(blobRef).catch(() => {})
+    throw err
+  }
+  blobCache.set(fileId, prepared.dataUrl)
   return entry
 }
 
-/** حذف كل المرضى من Firestore */
-export async function deleteAllPatients(): Promise<number> {
-  const snap = await getDocs(collection(db, 'patients'))
-  let count = 0
-
-  const docs = snap.docs
-  for (let i = 0; i < docs.length; i += 450) {
-    const batch = writeBatch(db)
-    const chunk = docs.slice(i, i + 450)
-    for (const d of chunk) {
-      batch.delete(d.ref)
-      count++
-    }
-    await batch.commit()
-  }
-
-  patients = []
-  emit()
-  return count
-}
 
 export function countByKind(patient: Patient) {
   let prescriptions = 0
@@ -258,8 +414,9 @@ export function countByKind(patient: Patient) {
 export type VisitFilter = 'all' | 'today' | 'exam' | 'followup'
 
 export function filterPatients(query: string, visitFilter: VisitFilter = 'all'): Patient[] {
-  const q = query.trim().toLowerCase()
+  const q = normalizeArabicSearch(query)
   const today = todayISO()
+  // `patients` is already sorted — filtering preserves order, no re-sort needed.
   let list = patients
 
   if (q) list = list.filter((p) => p.searchIndex.includes(q))
@@ -268,8 +425,5 @@ export function filterPatients(query: string, visitFilter: VisitFilter = 'all'):
   else if (visitFilter === 'exam') list = list.filter((p) => p.visitType === 'exam')
   else if (visitFilter === 'followup') list = list.filter((p) => p.visitType === 'followup')
 
-  return [...list].sort((a, b) => {
-    if (a.visitDate !== b.visitDate) return a.visitDate.localeCompare(b.visitDate)
-    return a.name.localeCompare(b.name, 'ar')
-  })
+  return list
 }

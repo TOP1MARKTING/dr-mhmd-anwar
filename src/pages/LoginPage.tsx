@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { login } from '../store/auth'
+import { warmFirestore } from '../lib/firebase'
 import { IconClinicLogo, IconEye, IconEyeOff, IconHeart, IconUser } from '../icons'
 
 interface Props {
@@ -22,6 +23,8 @@ export function LoginPage({ onSuccess }: Props) {
     e.preventDefault()
     setError('')
     setBusy(true)
+    // ابدأ تحميل Firestore بالتوازي مع طلب تسجيل الدخول
+    warmFirestore()
     try {
       const result = await login(username, password)
       if (!result.ok) {
@@ -59,6 +62,7 @@ export function LoginPage({ onSuccess }: Props) {
             width={480}
             height={640}
             decoding="async"
+            fetchpriority="high"
           />
           <div class="doctor-panel-fade" />
           <div class="doctor-panel-meta" dir="rtl">

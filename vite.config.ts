@@ -7,12 +7,25 @@ export default defineConfig({
   build: {
     target: 'es2020',
     cssCodeSplit: true,
-    chunkSizeWarningLimit: 700,
+    cssMinify: true,
+    sourcemap: false,
+    reportCompressedSize: false,
+    chunkSizeWarningLimit: 500,
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
-            return 'firebase'
+          const normalized = id.replace(/\\/g, '/')
+          if (normalized.includes('@firebase/auth') || normalized.includes('firebase/auth')) {
+            return 'firebase-auth'
+          }
+          if (normalized.includes('@firebase/firestore') || normalized.includes('firebase/firestore')) {
+            return 'firebase-firestore'
+          }
+          if (normalized.includes('@firebase/app') || normalized.includes('firebase/app')) {
+            return 'firebase-app'
+          }
+          if (normalized.includes('@firebase/') || normalized.includes('node_modules/firebase')) {
+            return 'firebase-vendor'
           }
         },
       },
@@ -24,8 +37,10 @@ export default defineConfig({
           (d) =>
             !d.includes('PatientPage') &&
             !d.includes('Lightbox') &&
+            !d.includes('PatientForm') &&
             !d.includes('patient-page') &&
-            !d.includes('lightbox'),
+            !d.includes('lightbox') &&
+            !d.includes('patient-form'),
         )
       },
     },

@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { PatientFile } from '../types'
 import { IconFile, IconTrash } from '../icons'
-import { getFullUrl } from '../utils/thumbnail'
+import { dataUrlToBlobUrl, getFullUrl } from '../utils/thumbnail'
+import { getFileDataUrl, loadFileData } from '../store/patients'
 
 interface Props {
+  patientId: string
   file: PatientFile
   onPreview: (file: PatientFile, url: string) => void
   onNote: (id: string, note: string) => void
   onDelete: (id: string) => void
+  onError?: (message: string) => void
 }
 
-export function FileCard({ file, onPreview, onNote, onDelete }: Props) {
+export function FileCard({ patientId, file, onPreview, onNote, onDelete, onError }: Props) {
   const [confirm, setConfirm] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [note, setNote] = useState(file.note)
   const popRef = useRef<HTMLDivElement>(null)
 
@@ -34,15 +38,45 @@ export function FileCard({ file, onPreview, onNote, onDelete }: Props) {
   }, [confirm])
 
   const date = formatDate(file.uploadedAt)
-  const previewSrc = file.thumbUrl || file.url || getFullUrl(file.id) || ''
+  const fullUrl = getFullUrl(file.id) || getFileDataUrl(file.id) || file.url || ''
+  const previewSrc = file.thumbUrl || fullUrl || ''
 
-  const openPreview = () => {
-    const full = getFullUrl(file.id) || file.url || file.thumbUrl
-    if (file.isPdf && file.url) {
-      // data URL أو رابط — افتح في تاب جديدة
-      window.open(file.url, '_blank', 'noopener,noreferrer')
+  const openPreview = async () => {
+    if (loading) return
+    if (!fullUrl && file.inBlob) {
+      // الصورة الكاملة في مستند منفصل — نجيبها عند الطلب بس
+      setLoading(true)
+      try {
+        const data = await loadFileData(patientId, file)
+        if (data) onPreview(file, data)
+        else if (file.thumbUrl) onPreview(file, file.thumbUrl)
+        else onError?.('تعذر فتح الملف')
+      } catch {
+        if (file.thumbUrl) onPreview(file, file.thumbUrl)
+        else onError?.('تعذر فتح الملف — تأكد من الاتصال')
+      } finally {
+        setLoading(false)
+      }
       return
     }
+    if (file.isPdf && fullUrl) {
+      // حوّل الـ data URL لـ blob — فتح data: مباشرة بيُحظر على الموبايل
+      const blobUrl = fullUrl.startsWith('blob:') ? fullUrl : dataUrlToBlobUrl(fullUrl)
+      const target = blobUrl || fullUrl
+      const win = window.open(target, '_blank', 'noopener,noreferrer')
+      if (blobUrl && blobUrl !== fullUrl) {
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
+      }
+      if (!win) {
+        // fallback: download
+        const a = document.createElement('a')
+        a.href = target
+        a.download = file.name
+        a.click()
+      }
+      return
+    }
+    const full = fullUrl || file.thumbUrl
     if (full) onPreview(file, full)
     else if (file.isPdf) onPreview(file, '')
   }
@@ -52,7 +86,8 @@ export function FileCard({ file, onPreview, onNote, onDelete }: Props) {
       <button
         type="button"
         class="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100 focus-visible:ring-2 focus-visible:ring-primary sm:h-16 sm:w-16 sm:rounded-xl"
-        onClick={openPreview}
+        onClick={() => void openPreview()}
+        aria-busy={loading}
         aria-label={`معاينة ${file.name}`}
       >
         {file.isPdf || !previewSrc ? (

@@ -10,10 +10,10 @@ export interface PatientFile {
   /** Small JPEG data-URL thumbnail (never full-size in list) */
   thumbUrl: string
   isPdf: boolean
-  /** رابط الملف من Firebase Storage */
+  /** data URL قديم مخزّن جوه مستند المريض (ملفات قديمة فقط) */
   url?: string
-  /** مسار التخزين لحذف الملف لاحقاً */
-  storagePath?: string
+  /** الصورة الكاملة في مستند منفصل: patients/{id}/blobs/{fileId} */
+  inBlob?: boolean
 }
 
 export interface AgeInput {
@@ -29,6 +29,13 @@ export type Gender = 'boy' | 'girl'
 /** كشف أول مرة أو إعادة */
 export type VisitType = 'exam' | 'followup'
 
+/** زيارة واحدة في سجل المريض */
+export interface PatientVisit {
+  /** يوم الزيارة YYYY-MM-DD */
+  date: string
+  type: VisitType
+}
+
 export interface Patient {
   id: string
   name: string
@@ -39,6 +46,8 @@ export interface Patient {
   visitType: VisitType
   /** يوم الكشف أو الإعادة YYYY-MM-DD */
   visitDate: string
+  /** سجل الزيارات (الأقدم أولاً) — كشف عند الإضافة، وإعادة عند كل "جه إعادة" */
+  visits: PatientVisit[]
   phone: string
   address: string
   age: AgeInput

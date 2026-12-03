@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'preact/hooks'
-import type { PatientFile, TabId } from '../types'
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
+import type { PatientFile, PatientVisit, TabId } from '../types'
 import { usePatient } from '../hooks/usePatients'
 import { formatAge } from '../utils/age'
 import {
@@ -15,13 +15,24 @@ import { revokeFullUrl, setFullUrl } from '../utils/thumbnail'
 import { Tabs } from '../components/Tabs'
 import { UploadZone } from '../components/UploadZone'
 import { FileCard } from '../components/FileCard'
-import { PatientForm, type PatientFormValues } from '../components/PatientForm'
+import type { PatientFormValues } from '../components/PatientForm'
 import { Toast } from '../components/Toast'
 import { formatVisitDate, isToday, todayISO, visitTypeLabel } from '../utils/visit'
-import { IconArrowRight, IconBoy, IconGirl, IconPencil, IconRefresh } from '../icons'
+import {
+  IconArrowRight,
+  IconBoy,
+  IconGirl,
+  IconHistory,
+  IconPencil,
+  IconRefresh,
+  IconX,
+} from '../icons'
 import { lazy, Suspense } from 'preact/compat'
 
 const Lightbox = lazy(() => import('../components/Lightbox'))
+const PatientForm = lazy(() =>
+  import('../components/PatientForm').then((m) => ({ default: m.PatientForm })),
+)
 
 interface Props {
   id: string
@@ -38,6 +49,7 @@ export function PatientPage({ id, onBack }: Props) {
   const patient = usePatient(id)
   const [tab, setTab] = useState<TabId>('prescription')
   const [editOpen, setEditOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ file: PatientFile; url: string } | null>(null)
@@ -48,6 +60,9 @@ export function PatientPage({ id, onBack }: Props) {
     if (!patient) return []
     return patient.files.filter((f) => f.kind === tab)
   }, [patient, tab])
+
+  // سجل الزيارات — الأحدث أولاً (المخزّن من الأقدم للأحدث)
+  const visitsDesc = useMemo(() => (patient ? [...patient.visits].reverse() : []), [patient])
 
   const onSaveEdit = useCallback(
     async (values: PatientFormValues) => {
@@ -222,21 +237,35 @@ export function PatientPage({ id, onBack }: Props) {
             )}
           </div>
 
-          {!(patient.visitType === 'followup' && patient.visitDate === todayISO()) ? (
+          <div class="mt-2.5 flex items-stretch gap-1.5">
+            {!(patient.visitType === 'followup' && patient.visitDate === todayISO()) ? (
+              <button
+                type="button"
+                class="btn min-w-0 flex-1 !min-h-10 !gap-2 !rounded-xl !border-2 !border-dashed !border-primary/40 !bg-primary/5 !px-3 text-sm font-bold text-primary hover:!bg-primary/10 sm:!min-h-11"
+                onClick={() => void onFollowup()}
+              >
+                <IconRefresh size={16} />
+                جه إعادة النهاردة
+              </button>
+            ) : (
+              <div class="flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent/50 px-3 py-2 text-xs font-bold text-ink sm:min-h-11">
+                <IconRefresh size={14} />
+                مسجّل كإعادة النهاردة
+              </div>
+            )}
             <button
               type="button"
-              class="btn mt-2.5 w-full !min-h-10 !gap-2 !rounded-xl !border-2 !border-dashed !border-primary/40 !bg-primary/5 !px-3 text-sm font-bold text-primary hover:!bg-primary/10 sm:!min-h-11"
-              onClick={() => void onFollowup()}
+              class="btn shrink-0 !min-h-10 !gap-1.5 !rounded-xl !border !border-slate-200 !bg-white !px-3 text-xs font-bold text-ink hover:!bg-slate-50 sm:!min-h-11"
+              aria-label="سجل الزيارات"
+              aria-haspopup="dialog"
+              onClick={() => setHistoryOpen(true)}
             >
-              <IconRefresh size={16} />
-              جه إعادة النهاردة
+              <IconHistory size={16} class="text-primary" />
+              <span class="rounded-full bg-primary/10 px-1.5 text-[11px] text-primary">
+                {visitsDesc.length}
+              </span>
             </button>
-          ) : (
-            <div class="mt-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-accent/50 px-3 py-2 text-xs font-bold text-ink">
-              <IconRefresh size={14} />
-              مسجّل كإعادة النهاردة
-            </div>
-          )}
+          </div>
         </section>
 
         <div class="mx-auto w-full max-w-lg">
@@ -267,10 +296,14 @@ export function PatientPage({ id, onBack }: Props) {
             files.map((f) => (
               <FileCard
                 key={f.id}
+                patientId={id}
                 file={f}
+                onError={setToast}
                 onPreview={(file, url) => setPreview({ file, url })}
                 onNote={(fid, note) => {
-                  void updateFileNote(id, fid, note)
+                  void updateFileNote(id, fid, note).catch(() =>
+                    setToast('تعذر حفظ الملاحظة'),
+                  )
                 }}
                 onDelete={onDelete}
               />
@@ -279,7 +312,14 @@ export function PatientPage({ id, onBack }: Props) {
         </div>
       </div>
 
-      <PatientForm open={editOpen} initial={patient} onClose={() => setEditOpen(false)} onSave={onSaveEdit} />
+      {editOpen && (
+        <Suspense fallback={null}>
+          <PatientForm open={editOpen} initial={patient} onClose={() => setEditOpen(false)} onSave={onSaveEdit} />
+        </Suspense>
+      )}
+      {historyOpen && (
+        <VisitHistory visits={visitsDesc} onClose={() => setHistoryOpen(false)} />
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
 
       {preview && (
@@ -287,6 +327,70 @@ export function PatientPage({ id, onBack }: Props) {
           <Lightbox file={preview.file} url={preview.url} onClose={() => setPreview(null)} />
         </Suspense>
       )}
+    </div>
+  )
+}
+
+function VisitHistory({ visits, onClose }: { visits: PatientVisit[]; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div
+      class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-3"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="سجل الزيارات"
+        class="fade-in flex max-h-[80dvh] w-full max-w-sm flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+      >
+        <div class="flex shrink-0 items-center justify-between border-b border-slate-100 px-3 py-2.5">
+          <h2 class="m-0 flex items-center gap-1.5 text-sm font-bold text-ink">
+            <IconHistory size={16} class="text-primary" />
+            سجل الزيارات
+            <span class="text-[11px] font-bold text-muted">
+              ({visits.length} {visits.length === 1 ? 'زيارة' : 'زيارات'})
+            </span>
+          </h2>
+          <button
+            type="button"
+            class="btn btn-ghost !min-h-9 !w-9 !rounded-full !p-0"
+            onClick={onClose}
+            aria-label="إغلاق"
+          >
+            <IconX size={16} />
+          </button>
+        </div>
+        <ul class="m-0 flex list-none flex-col gap-1 overflow-y-auto p-2.5">
+          {visits.map((v, i) => (
+            <li
+              key={`${v.date}-${v.type}-${i}`}
+              class="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-2.5 py-2"
+            >
+              <span class="text-xs font-bold text-ink">
+                {isToday(v.date) ? 'النهاردة' : formatVisitDate(v.date)}
+              </span>
+              <span
+                class={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  v.type === 'followup' ? 'bg-accent text-ink' : 'bg-primary/10 text-primary'
+                }`}
+              >
+                جاء — {visitTypeLabel(v.type)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   )
 }

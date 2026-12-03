@@ -1,56 +1,3 @@
-const MAX = 240
-const QUALITY = 0.7
-
-/** Create a small JPEG thumbnail via canvas. PDFs / HEIC get an empty thumb if undecodable. */
-export async function createThumbnail(file: File): Promise<{ thumbUrl: string; isPdf: boolean }> {
-  const lower = file.name.toLowerCase()
-  if (file.type === 'application/pdf' || lower.endsWith('.pdf')) {
-    return { thumbUrl: '', isPdf: true }
-  }
-
-  // بعض أجهزة آيفون ترسل HEIC والكانفس مش بيفكّها — نرفع الأصل بدون مصغّر
-  if (
-    file.type === 'image/heic' ||
-    file.type === 'image/heif' ||
-    lower.endsWith('.heic') ||
-    lower.endsWith('.heif')
-  ) {
-    return { thumbUrl: '', isPdf: false }
-  }
-
-  const objectUrl = URL.createObjectURL(file)
-  try {
-    const img = await loadImage(objectUrl)
-    const { w, h } = fit(img.naturalWidth || MAX, img.naturalHeight || MAX, MAX)
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, w)
-    canvas.height = Math.max(1, h)
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return { thumbUrl: '', isPdf: false }
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return { thumbUrl: canvas.toDataURL('image/jpeg', QUALITY), isPdf: false }
-  } catch {
-    return { thumbUrl: '', isPdf: false }
-  } finally {
-    URL.revokeObjectURL(objectUrl)
-  }
-}
-
-function fit(sw: number, sh: number, max: number): { w: number; h: number } {
-  if (sw <= max && sh <= max) return { w: sw || max, h: sh || max }
-  const r = Math.min(max / sw, max / sh)
-  return { w: Math.round(sw * r), h: Math.round(sh * r) }
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('image load failed'))
-    img.src = src
-  })
-}
-
 /** Session-only full-size blob URLs for lightbox (keyed by file id) */
 const fullUrls = new Map<string, string>()
 
@@ -74,7 +21,22 @@ export function revokeFullUrl(fileId: string): void {
   }
 }
 
-export function revokeAllFullUrls(): void {
-  for (const url of fullUrls.values()) URL.revokeObjectURL(url)
-  fullUrls.clear()
+/**
+ * حوّل data: URL (PDF/صورة) إلى blob URL — الفتح بـ data: مباشرة بيُحظر على الموبايل
+ */
+export function dataUrlToBlobUrl(dataUrl: string): string | null {
+  const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl)
+  if (!match) return dataUrl.startsWith('blob:') ? dataUrl : null
+  const mime = match[1] || 'application/octet-stream'
+  const isBase64 = Boolean(match[2])
+  const payload = match[3] ?? ''
+  try {
+    const bytes = isBase64
+      ? Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))
+      : new TextEncoder().encode(decodeURIComponent(payload))
+    const blob = new Blob([bytes], { type: mime })
+    return URL.createObjectURL(blob)
+  } catch {
+    return null
+  }
 }

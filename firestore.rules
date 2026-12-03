@@ -14,6 +14,13 @@ service cloud.firestore {
       return request.resource.data.visitType in ['exam', 'followup'];
     }
 
+    // سجل الزيارات اختياري (مرضى قديمين من غيره) — ولو موجود لازم يبقى قائمة صغيرة
+    function validVisits() {
+      return !('visits' in request.resource.data)
+        || (request.resource.data.visits is list
+          && request.resource.data.visits.size() < 100);
+    }
+
     function validPatient() {
       return request.resource.data.keys().hasAll([
           'name', 'gender', 'diagnosis', 'visitType', 'visitDate',
@@ -22,18 +29,37 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() < 120
+        && request.resource.data.diagnosis is string
+        && request.resource.data.diagnosis.size() < 500
+        && request.resource.data.address is string
+        && request.resource.data.address.size() < 500
+        && request.resource.data.createdAt is string
         && validGender()
         && validVisitType()
+        && validVisits()
         && request.resource.data.visitDate is string
+        && request.resource.data.visitDate.size() == 10
         && request.resource.data.phone is string
+        && request.resource.data.phone.size() < 20
         && request.resource.data.files is list
-        && request.resource.data.files.size() < 200;
+        && request.resource.data.files.size() <= 150;
     }
 
     match /patients/{patientId} {
       allow read: if signedIn();
       allow create, update: if signedIn() && validPatient();
       allow delete: if signedIn();
+
+      // الصورة/الـ PDF الكامل لكل ملف في مستند منفصل (بيتحمّل عند الفتح بس)
+      match /blobs/{fileId} {
+        allow read, delete: if signedIn();
+        allow create, update: if signedIn()
+          && request.resource.data.keys().hasOnly(['kind', 'data', 'createdAt'])
+          && request.resource.data.kind in ['prescription', 'lab', 'xray']
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 920000
+          && request.resource.data.createdAt is string;
+      }
     }
 
     // أي مسار تاني ممنوع

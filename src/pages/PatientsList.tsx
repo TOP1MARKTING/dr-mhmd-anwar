@@ -1,12 +1,17 @@
 import { useCallback, useMemo, useState } from 'preact/hooks'
+import { lazy, Suspense } from 'preact/compat'
 import { TopBar } from '../components/TopBar'
 import { PatientCard } from '../components/PatientCard'
 import { EmptyState } from '../components/EmptyState'
-import { PatientForm, type PatientFormValues } from '../components/PatientForm'
+import type { PatientFormValues } from '../components/PatientForm'
 import { Toast } from '../components/Toast'
+
+const PatientForm = lazy(() =>
+  import('../components/PatientForm').then((m) => ({ default: m.PatientForm })),
+)
 import { IconPlus, IconUsers } from '../icons'
 import { useDebounced, usePatients } from '../hooks/usePatients'
-import { addPatient, filterPatients, type VisitFilter } from '../store/patients'
+import { addPatient, filterPatients, getPatients, type VisitFilter } from '../store/patients'
 
 const PAGE = 20
 
@@ -42,6 +47,15 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
 
   const onSave = useCallback(async (values: PatientFormValues) => {
     try {
+      const dup = getPatients().find(
+        (p) => p.phone && values.phone && p.phone === values.phone && p.name.toLowerCase() === values.name.toLowerCase(),
+      )
+      if (
+        dup &&
+        !window.confirm(`يوجد مريض مسجل بنفس الاسم والتليفون: ${dup.name}\nهل تريد إضافة نسخة جديدة؟`)
+      ) {
+        return
+      }
       await addPatient(values)
       setFormOpen(false)
       setToast('تم إضافة المريض')
@@ -147,7 +161,11 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
         <IconPlus size={22} />
       </button>
 
-      <PatientForm open={formOpen} onClose={closeForm} onSave={onSave} />
+      {formOpen && (
+        <Suspense fallback={null}>
+          <PatientForm open={formOpen} onClose={closeForm} onSave={onSave} />
+        </Suspense>
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   )

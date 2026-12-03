@@ -27,6 +27,25 @@ export function formatAge(age: AgeInput): string {
   return `${parts[0]} و${parts[1]}`
 }
 
+/**
+ * توحيد النص العربي للبحث:
+ * أحمد/إحمد/آحمد -> احمد، ى -> ي، ة -> ه، حذف التشكيل والتطويل
+ */
+export function normalizeArabicSearch(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[ً-ٰٟـ]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
 export function buildSearchIndex(name: string, phone: string, diagnosis = ''): string {
-  return `${name} ${phone} ${diagnosis}`.toLowerCase().trim()
+  return normalizeArabicSearch(`${name} ${phone} ${diagnosis}`)
 }
