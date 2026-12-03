@@ -4,13 +4,14 @@ import { isAllowedUpload } from '../utils/fileNormalize'
 
 interface Props {
   onFiles: (files: File[]) => void
+  onRejected?: () => void
   busy?: boolean
 }
 
-const ACCEPT_FILES = 'image/*,image/jpeg,image/png,image/webp,image/heic,.pdf,application/pdf'
+const ACCEPT_FILES = 'image/*'
 const ACCEPT_CAMERA = 'image/*'
 
-export function UploadZone({ onFiles, busy }: Props) {
+export function UploadZone({ onFiles, onRejected, busy }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
@@ -19,6 +20,7 @@ export function UploadZone({ onFiles, busy }: Props) {
     if (!list?.length) return
     const files = Array.from(list).filter(isAllowedUpload)
     if (files.length) onFiles(files)
+    else onRejected?.()
   }
 
   return (
@@ -45,7 +47,7 @@ export function UploadZone({ onFiles, busy }: Props) {
           disabled={busy}
         >
           <IconUpload size={15} />
-          رفع ملف
+          رفع صورة
         </button>
         <button
           type="button"
@@ -57,9 +59,9 @@ export function UploadZone({ onFiles, busy }: Props) {
           تصوير
         </button>
       </div>
-      <p class="m-0 mt-1.5 text-center text-[10px] text-muted">
-        {busy ? 'جاري الحفظ...' : 'صور أو PDF صغير — يتحفظ في الحساب مباشرة'}
-      </p>
+      {busy && (
+        <p class="m-0 mt-1.5 text-center text-[10px] text-muted">جاري الحفظ...</p>
+      )}
 
       <input
         ref={fileRef}

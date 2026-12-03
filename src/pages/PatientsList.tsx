@@ -97,7 +97,7 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                class={`btn !min-h-9 shrink-0 !rounded-full !px-3.5 text-xs sm:!min-h-10 sm:!px-4 sm:text-sm ${
+                class={`btn !min-h-10 shrink-0 !rounded-full !px-4 text-xs sm:!min-h-11 sm:!px-5 sm:text-sm ${
                   active ? 'btn-primary' : 'bg-white text-muted ring-1 ring-slate-200'
                 }`}
                 onClick={() => {

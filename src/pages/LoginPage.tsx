@@ -53,7 +53,7 @@ export function LoginPage({ onSuccess }: Props) {
         <span class="decor decor-teddy decor-j" />
       </div>
 
-      <div class="login-shell fade-in relative z-10" dir="ltr">
+      <div class="login-shell fade-in relative z-10 my-auto" dir="ltr">
         {/* صورة الدكتور — يسار */}
         <aside class="doctor-panel" aria-label="صورة الدكتور">
           <img

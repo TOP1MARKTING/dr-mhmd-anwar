@@ -35,16 +35,19 @@ export function Lightbox({ file, url, onClose }: Props) {
       aria-label={`معاينة ${file.name}`}
       onClick={onClose}
     >
-      <div class="flex items-center justify-between gap-3 px-4 py-3 text-white" onClick={(e) => e.stopPropagation()}>
+      <div class="flex items-center justify-between gap-3 px-4 py-3 text-white">
         <p class="m-0 truncate font-bold">{file.name}</p>
         <button type="button" class="btn btn-ghost !min-h-11 !w-11 !rounded-full !p-0 text-white" onClick={onClose} aria-label="إغلاق">
           <IconX size={22} />
         </button>
       </div>
 
-      <div class="flex flex-1 items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
+      <div class="flex flex-1 items-center justify-center p-4">
         {file.isPdf || !url ? (
-          <div class="flex flex-col items-center gap-3 rounded-2xl bg-white px-8 py-10 text-ink">
+          <div
+            class="flex flex-col items-center gap-3 rounded-2xl bg-white px-8 py-10 text-ink"
+            onClick={(e) => e.stopPropagation()}
+          >
             <IconFile size={48} />
             <p class="m-0 font-bold">{file.name}</p>
             <p class="m-0 text-sm text-muted">ملف PDF — افتحه أو نزّله</p>
@@ -72,6 +75,7 @@ export function Lightbox({ file, url, onClose }: Props) {
             alt={file.name}
             class="max-h-[80dvh] max-w-full rounded-lg object-contain"
             decoding="async"
+            onClick={(e) => e.stopPropagation()}
           />
         )}
       </div>

@@ -145,7 +145,7 @@ export function PatientPage({ id, onBack }: Props) {
         <div class="flex items-center justify-between gap-2 pt-[env(safe-area-inset-top)]">
           <button
             type="button"
-            class="btn btn-ghost !min-h-8 !gap-1 !px-2 !text-xs bg-white/70 sm:!min-h-9 sm:!text-sm"
+            class="btn btn-ghost !min-h-9 !gap-1 !px-3 !text-xs bg-white/70 sm:!min-h-10 sm:!text-sm"
             onClick={onBack}
           >
             <IconArrowRight size={14} class="rotate-180" />
@@ -153,7 +153,7 @@ export function PatientPage({ id, onBack }: Props) {
           </button>
           <button
             type="button"
-            class="btn btn-ghost !min-h-8 !w-8 shrink-0 !rounded-full !p-0 bg-white/70 sm:!min-h-9 sm:!w-9"
+            class="btn btn-ghost !min-h-9 !w-9 shrink-0 !rounded-full !p-0 bg-white/70 sm:!min-h-10 sm:!w-10"
             aria-label="تعديل البيانات"
             onClick={() => setEditOpen(true)}
           >
@@ -286,7 +286,11 @@ export function PatientPage({ id, onBack }: Props) {
           aria-labelledby={`tab-${tab}`}
           class="mx-auto flex w-full max-w-lg flex-col gap-1.5 sm:gap-2"
         >
-          <UploadZone onFiles={onUpload} busy={busy} />
+          <UploadZone
+            onFiles={onUpload}
+            onRejected={() => setToast('مسموح برفع الصور فقط — مش ملفات')}
+            busy={busy}
+          />
 
           {files.length === 0 ? (
             <p class="m-0 py-1.5 text-center text-[11px] text-muted sm:py-2 sm:text-xs">

@@ -5,9 +5,6 @@ const SAVE_QUALITY = 0.6
 const IMAGE_TIMEOUT_MS = 10_000
 /** حد الصورة المضغوطة (حروف الـ data URL) — بتتخزن في مستند Firestore (حد 1MB) */
 const MAX_DATA_URL_CHARS = 400_000
-/** أقصى حجم PDF: بعد base64 لازم يفضل أقل من 1MB (حد مستند Firestore) */
-export const PDF_MAX_BYTES = 650_000
-
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = window.setTimeout(() => reject(new Error(`${label} timeout`)), ms)
@@ -76,15 +73,6 @@ function isHeic(file: File): boolean {
   )
 }
 
-async function fileToDataUrl(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('read failed'))
-    reader.readAsDataURL(file)
-  })
-}
-
 export interface PreparedFirestoreFile {
   fileName: string
   mime: string
@@ -112,22 +100,12 @@ async function drawPair(file: File): Promise<{ dataUrl: string; thumbUrl: string
   }
 }
 
-/** تجهيز الملف للتخزين المجاني داخل Firestore (من غير Storage) */
+/** تجهيز الصورة للتخزين المجاني في Firestore — صور فقط، مفيش ملفات */
 export async function prepareFirestoreFile(file: File): Promise<PreparedFirestoreFile> {
   const baseName = file.name || `file-${Date.now()}`
 
   if (isPdfFile(file)) {
-    if (file.size > PDF_MAX_BYTES) {
-      throw new Error('pdf too large')
-    }
-    const dataUrl = await fileToDataUrl(file)
-    return {
-      fileName: baseName.toLowerCase().endsWith('.pdf') ? baseName : `${baseName}.pdf`,
-      mime: 'application/pdf',
-      isPdf: true,
-      dataUrl,
-      thumbUrl: '',
-    }
+    throw new Error('images only')
   }
 
   let dataUrl: string
@@ -161,7 +139,7 @@ export function uploadErrorMessage(err: unknown): string {
   const msg = err instanceof Error ? err.message : ''
   if (msg === 'too many files') return 'وصل المريض للحد الأقصى من الملفات (150) — امسح ملفات قديمة'
   if (msg === 'patient doc full') return 'سجل المريض امتلأ — امسح ملفات قديمة وحاول تاني'
-  if (msg === 'pdf too large') return 'ملف PDF كبير (الحد 650KB) — صوّر الصفحة كصورة بدل PDF'
+  if (msg === 'images only') return 'مسموح برفع الصور فقط — مش ملفات'
   if (msg === 'heic unsupported') return 'صورة iPhone بصيغة HEIC — غيّر الكاميرا إلى JPG أو صوّر من المعرض'
   if (msg === 'image too large for firestore') return 'الصورة كبيرة جدًا بعد الضغط — صوّر من أقرب'
   if (msg.includes('timeout')) return 'الصورة اتأخرت — حاول تاني'

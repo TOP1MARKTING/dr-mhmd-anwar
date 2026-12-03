@@ -41,7 +41,7 @@ export function TopBar({ search, onSearch, onAdd, onLogout }: Props) {
             {onLogout && (
               <button
                 type="button"
-                class="btn btn-ghost !min-h-9 !w-9 !rounded-full !p-0 text-muted ring-1 ring-slate-200 sm:!min-h-11 sm:!w-auto sm:!px-3"
+                class="btn btn-ghost !min-h-10 !w-10 !rounded-full !p-0 text-muted ring-1 ring-slate-200 sm:!min-h-11 sm:!w-auto sm:!px-3"
                 onClick={onLogout}
                 aria-label="تسجيل الخروج"
               >
@@ -72,7 +72,7 @@ export function TopBar({ search, onSearch, onAdd, onLogout }: Props) {
           {search && (
             <button
               type="button"
-              class="btn btn-ghost absolute top-1/2 left-1.5 z-10 !min-h-8 !w-8 -translate-y-1/2 !rounded-full !p-0 text-muted sm:left-2 sm:!min-h-9 sm:!w-9"
+              class="btn btn-ghost absolute top-1/2 left-1.5 z-10 !min-h-9 !w-9 -translate-y-1/2 !rounded-full !p-0 text-muted sm:left-2 sm:!min-h-10 sm:!w-10"
               onClick={() => onSearch('')}
               aria-label="مسح البحث"
             >
