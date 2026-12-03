@@ -399,6 +399,29 @@ export async function uploadPatientFile(
 }
 
 
+/** حذف المريض نهائياً: مستند الصور المنفصلة الأول، وبعدين مستند المريض */
+export async function deletePatient(id: string): Promise<void> {
+  const [{ getDocs, collection, deleteDoc, doc, writeBatch }, db] = await Promise.all([
+    import('firebase/firestore'),
+    getDb(),
+  ])
+  const blobs = await getDocs(collection(db, 'patients', id, 'blobs'))
+  for (let i = 0; i < blobs.docs.length; i += 400) {
+    const batch = writeBatch(db)
+    blobs.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref))
+    await batch.commit()
+  }
+  await deleteDoc(doc(db, 'patients', id))
+  const patient = patientMap.get(id)
+  if (patient) {
+    for (const f of patient.files) blobCache.delete(f.id)
+  }
+  clearPatientFiles(patient)
+  patientMap.delete(id)
+  rebuildSorted()
+  emit()
+}
+
 export function countByKind(patient: Patient) {
   let prescriptions = 0
   let labs = 0

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
 import type { PatientFile, PatientVisit, TabId } from '../types'
-import { usePatient } from '../hooks/usePatients'
+import { usePatient, usePatientsReady } from '../hooks/usePatients'
 import { formatAge } from '../utils/age'
 import {
   deleteFile,
+  deletePatient,
   markFollowupToday,
   updateFileNote,
   updatePatient,
@@ -25,6 +26,7 @@ import {
   IconHistory,
   IconPencil,
   IconRefresh,
+  IconTrash,
   IconX,
 } from '../icons'
 import { lazy, Suspense } from 'preact/compat'
@@ -47,9 +49,12 @@ const TAB_LABELS: Record<TabId, string> = {
 
 export function PatientPage({ id, onBack }: Props) {
   const patient = usePatient(id)
+  const patientsReady = usePatientsReady()
   const [tab, setTab] = useState<TabId>('prescription')
   const [editOpen, setEditOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ file: PatientFile; url: string } | null>(null)
@@ -124,16 +129,25 @@ export function PatientPage({ id, onBack }: Props) {
     }
   }, [id])
 
-  if (!patient) {
-    return (
-      <div class="mx-auto max-w-lg px-4 py-16 text-center">
-        <p class="text-muted">المريض غير موجود</p>
-        <button type="button" class="btn btn-primary mt-4" onClick={onBack}>
-          العودة للقائمة
-        </button>
-      </div>
-    )
-  }
+  const onDeletePatient = useCallback(async () => {
+    setDeleting(true)
+    try {
+      await deletePatient(id)
+      setConfirmDelete(false)
+      onBack()
+    } catch {
+      setDeleting(false)
+      setConfirmDelete(false)
+      setToast('تعذر حذف المريض')
+    }
+  }, [id, onBack])
+
+  // المريض مش موجود (اتمسح أو اللينك قديم) → ارجع للقائمة على طول
+  useEffect(() => {
+    if (patientsReady && !patient) onBack()
+  }, [patientsReady, patient, onBack])
+
+  if (!patient) return null
 
   const letter = patient.name.trim().charAt(0) || '?'
   const girl = patient.gender === 'girl'
@@ -151,14 +165,24 @@ export function PatientPage({ id, onBack }: Props) {
             <IconArrowRight size={14} class="rotate-180" />
             رجوع
           </button>
-          <button
-            type="button"
-            class="btn btn-ghost !min-h-9 !w-9 shrink-0 !rounded-full !p-0 bg-white/70 sm:!min-h-10 sm:!w-10"
-            aria-label="تعديل البيانات"
-            onClick={() => setEditOpen(true)}
-          >
-            <IconPencil size={14} />
-          </button>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              class="btn btn-ghost !min-h-9 !w-9 shrink-0 !rounded-full !p-0 bg-white/70 sm:!min-h-10 sm:!w-10"
+              aria-label="تعديل البيانات"
+              onClick={() => setEditOpen(true)}
+            >
+              <IconPencil size={14} />
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost !min-h-9 !w-9 shrink-0 !rounded-full !p-0 bg-white/70 text-danger sm:!min-h-10 sm:!w-10"
+              aria-label="حذف المريض"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <IconTrash size={14} />
+            </button>
+          </div>
         </div>
 
         <section class="card !rounded-xl p-2.5 sm:!rounded-2xl sm:p-3">
@@ -315,6 +339,48 @@ export function PatientPage({ id, onBack }: Props) {
           )}
         </div>
       </div>
+
+      {confirmDelete && (
+        <div
+          class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-3"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) setConfirmDelete(false)
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="حذف المريض"
+            class="fade-in w-full max-w-xs rounded-2xl bg-white p-4 shadow-xl"
+          >
+            <p class="m-0 text-center text-sm font-bold text-ink">
+              حذف المريض «{patient.name}»؟
+            </p>
+            <p class="m-0 mt-1 text-center text-xs text-muted">
+              هيتمسح مع كل الصور والملفات، ومش هينفع يترجع.
+            </p>
+            <div class="mt-3 flex gap-2">
+              <button
+                type="button"
+                class="btn btn-danger flex-1 !min-h-10 text-sm"
+                disabled={deleting}
+                onClick={() => void onDeletePatient()}
+              >
+                {deleting ? 'جاري الحذف...' : 'حذف'}
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost flex-1 !min-h-10 text-sm"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(false)}
+              >
+                إلغاء
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editOpen && (
         <Suspense fallback={null}>
