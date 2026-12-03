@@ -32,6 +32,24 @@
   </head>
   <body>
     <div id="app"><div id="boot">جاري الاتصال...</div></div>
+    <script>
+      // لو التطبيق محمّلش خلال 9 ثواني (ملف ناقص/شبكة بطيئة) اعرض إعادة تحميل بدل التعليق
+      setTimeout(function () {
+        var boot = document.getElementById('boot')
+        if (!boot) return
+        boot.innerHTML = ''
+        var msg = document.createElement('p')
+        msg.textContent = 'الصفحة اتأخرت في التحميل — تحقق من الاتصال'
+        var btn = document.createElement('button')
+        btn.textContent = 'إعادة التحميل'
+        btn.style.cssText =
+          'margin-top:10px;padding:10px 22px;border:0;border-radius:999px;background:#1B6CA8;color:#fff;font-weight:700;font-size:15px;cursor:pointer'
+        btn.onclick = function () {
+          location.reload()
+        }
+        boot.append(msg, btn)
+      }, 9000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

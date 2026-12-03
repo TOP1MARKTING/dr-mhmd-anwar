@@ -42,7 +42,17 @@ export function toEmail(input: string): string {
   return `${v}@dr-mhmd-anwer.firebaseapp.com`
 }
 
+// لو Firebase اتأخر (شبكة بطيئة) الشاشة متعلّقش للأبد — نعرض الدخول،
+// ولما يرد Firebase بعد كده الجلسة بتتحدّث لوحدها
+const readyTimer = window.setTimeout(() => {
+  if (!ready) {
+    ready = true
+    emit()
+  }
+}, 6000)
+
 onAuthStateChanged(auth, (user) => {
+  window.clearTimeout(readyTimer)
   ready = true
   if (user) {
     session = toSession(user)

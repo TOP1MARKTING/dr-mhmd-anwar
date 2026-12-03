@@ -1,5 +1,5 @@
 /* Tiny stale-while-revalidate service worker for the app shell */
-const CACHE = 'clinic-shell-v2'
+const CACHE = 'clinic-shell-v3'
 const SHELL = [
   '/index.html',
   '/manifest.webmanifest',
