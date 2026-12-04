@@ -7,6 +7,7 @@ import {
   deletePatient,
   markFollowupToday,
   updateFileNote,
+  updateDiagnosis,
   updatePatient,
   uploadPatientFile,
   countByKind,
@@ -58,6 +59,8 @@ export function PatientPage({ id, onBack }: Props) {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ file: PatientFile; url: string } | null>(null)
+  const [diagnosis, setDiagnosis] = useState('')
+  const [savingDiagnosis, setSavingDiagnosis] = useState(false)
 
   const counts = useMemo(() => (patient ? countByKind(patient) : { prescriptions: 0, labs: 0, xrays: 0 }), [patient])
 
@@ -68,6 +71,25 @@ export function PatientPage({ id, onBack }: Props) {
 
   // سجل الزيارات — الأحدث أولاً (المخزّن من الأقدم للأحدث)
   const visitsDesc = useMemo(() => (patient ? [...patient.visits].reverse() : []), [patient])
+
+  useEffect(() => {
+    if (patient) setDiagnosis(patient.diagnosis)
+  }, [patient?.id, patient?.diagnosis])
+
+  const onSaveDiagnosis = useCallback(async () => {
+    if (!patient) return
+    const next = diagnosis.trim()
+    if (next === patient.diagnosis) return
+    setSavingDiagnosis(true)
+    try {
+      await updateDiagnosis(id, next)
+      setToast('تم حفظ التشخيص')
+    } catch {
+      setToast('تعذر حفظ التشخيص')
+    } finally {
+      setSavingDiagnosis(false)
+    }
+  }, [diagnosis, id, patient])
 
   const onSaveEdit = useCallback(
     async (values: PatientFormValues) => {
@@ -213,14 +235,6 @@ export function PatientPage({ id, onBack }: Props) {
                 </span>
               </div>
 
-              {patient.diagnosis ? (
-                <p class="m-0 mt-0.5 text-xs font-bold text-primary sm:mt-1 sm:text-sm">
-                  {patient.diagnosis}
-                </p>
-              ) : (
-                <p class="m-0 mt-0.5 text-[10px] text-muted sm:mt-1 sm:text-xs">بدون تشخيص</p>
-              )}
-
               <div class="mt-1.5 flex flex-wrap items-center gap-1 sm:mt-2 sm:gap-1.5">
                 <span
                   class={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold sm:px-2.5 sm:text-[11px] ${
@@ -242,7 +256,24 @@ export function PatientPage({ id, onBack }: Props) {
             </div>
           </div>
 
-          <div class="mt-2 grid grid-cols-2 gap-1.5 border-t border-slate-100 pt-2 text-[11px] sm:mt-3 sm:gap-2 sm:pt-2.5 sm:text-xs">
+          <div class="mt-2 border-t border-slate-100 pt-2 sm:mt-3 sm:pt-2.5">
+            <label class="block">
+              <span class="text-[9px] font-bold text-muted sm:text-[10px]">التشخيص</span>
+              <input
+                class="input input-compact mt-0.5"
+                value={diagnosis}
+                placeholder="اكتب التشخيص هنا..."
+                disabled={savingDiagnosis}
+                onInput={(e) => setDiagnosis((e.target as HTMLInputElement).value)}
+                onBlur={() => void onSaveDiagnosis()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                }}
+              />
+            </label>
+          </div>
+
+          <div class="mt-2 grid grid-cols-2 gap-1.5 text-[11px] sm:mt-2.5 sm:gap-2 sm:text-xs">
             <div class="rounded-lg bg-slate-50 px-2 py-1.5 sm:rounded-xl sm:px-2.5">
               <div class="text-[9px] font-bold text-muted sm:text-[10px]">السن</div>
               <div class="mt-0.5 font-bold text-ink">{formatAge(patient.age)}</div>

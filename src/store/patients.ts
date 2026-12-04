@@ -225,7 +225,6 @@ export function getPatient(id: string): Patient | undefined {
 export interface PatientDraft {
   name: string
   gender: Gender
-  diagnosis: string
   visitType: VisitType
   visitDate: string
   phone: string
@@ -243,7 +242,7 @@ export async function addPatient(draft: PatientDraft): Promise<Patient> {
     id: uid('p'),
     name: draft.name.trim(),
     gender: draft.gender,
-    diagnosis: draft.diagnosis.trim(),
+    diagnosis: '',
     visitType: firstVisit.type,
     visitDate: firstVisit.date,
     visits: [firstVisit],
@@ -252,7 +251,7 @@ export async function addPatient(draft: PatientDraft): Promise<Patient> {
     age: { ...draft.age },
     createdAt: new Date().toISOString(),
     files: [],
-    searchIndex: buildSearchIndex(draft.name, draft.phone, draft.diagnosis),
+    searchIndex: buildSearchIndex(draft.name, draft.phone, ''),
   }
   await setDoc(doc(db, 'patients', patient.id), toFirestore(patient))
   return patient
@@ -263,13 +262,18 @@ export async function updatePatient(id: string, draft: PatientDraft): Promise<vo
   await updateDoc(doc(db, 'patients', id), {
     name: draft.name.trim(),
     gender: draft.gender,
-    diagnosis: draft.diagnosis.trim(),
     visitType: draft.visitType,
     visitDate: draft.visitDate || todayISO(),
     phone: draft.phone.trim(),
     address: draft.address.trim(),
     age: { ...draft.age },
   })
+}
+
+/** التشخيص يتعدّل من صفحة المريض فقط */
+export async function updateDiagnosis(id: string, diagnosis: string): Promise<void> {
+  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  await updateDoc(doc(db, 'patients', id), { diagnosis: diagnosis.trim() })
 }
 
 /** تسجيل زيارة إعادة لليوم + إضافتها لسجل الزيارات */

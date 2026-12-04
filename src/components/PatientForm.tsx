@@ -8,7 +8,6 @@ import { IconBoy, IconGirl, IconX } from '../icons'
 export interface PatientFormValues {
   name: string
   gender: Gender
-  diagnosis: string
   visitType: VisitType
   visitDate: string
   phone: string
@@ -37,7 +36,6 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
   const firstRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('')
   const [gender, setGender] = useState<Gender>('boy')
-  const [diagnosis, setDiagnosis] = useState('')
   const [visitType, setVisitType] = useState<VisitType>('exam')
   const [visitDate, setVisitDate] = useState(todayISO())
   const [phone, setPhone] = useState('')
@@ -50,7 +48,6 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
     if (initial) {
       setName(initial.name)
       setGender(initial.gender === 'girl' ? 'girl' : 'boy')
-      setDiagnosis(initial.diagnosis ?? '')
       setVisitType(initial.visitType === 'followup' ? 'followup' : 'exam')
       setVisitDate(initial.visitDate || todayISO())
       setPhone(initial.phone)
@@ -59,7 +56,6 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
     } else {
       setName('')
       setGender('boy')
-      setDiagnosis('')
       setVisitType('exam')
       setVisitDate(todayISO())
       setPhone('')
@@ -108,7 +104,6 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
     onSave({
       name: name.trim(),
       gender,
-      diagnosis: diagnosis.trim(),
       visitType: editing ? visitType : 'exam',
       visitDate: editing ? visitDate || todayISO() : todayISO(),
       phone: normalizePhone(phone),
@@ -298,16 +293,6 @@ export function PatientForm({ open, initial, onClose, onSave }: Props) {
               </Field>
             </div>
 
-            <div class="col-span-2">
-              <Field label="التشخيص">
-                <input
-                  class="input input-compact"
-                  value={diagnosis}
-                  onInput={(e) => setDiagnosis((e.target as HTMLInputElement).value)}
-                  placeholder="التشخيص..."
-                />
-              </Field>
-            </div>
           </div>
 
           <div class="mt-auto flex shrink-0 gap-2 border-t border-slate-100 px-2.5 py-2 sm:gap-3 sm:px-5 sm:py-3">
