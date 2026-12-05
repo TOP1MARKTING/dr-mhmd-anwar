@@ -31,6 +31,9 @@ service cloud.firestore {
         && request.resource.data.name.size() < 120
         && request.resource.data.diagnosis is string
         && request.resource.data.diagnosis.size() < 500
+        && (!('history' in request.resource.data)
+          || (request.resource.data.history is string
+            && request.resource.data.history.size() < 2000))
         && request.resource.data.address is string
         && request.resource.data.address.size() < 500
         && request.resource.data.createdAt is string

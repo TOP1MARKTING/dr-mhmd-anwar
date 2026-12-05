@@ -88,6 +88,7 @@ function normalizeOne(id: string, raw: Record<string, unknown>): Patient {
   const name = String(raw.name ?? '')
   const phone = String(raw.phone ?? '')
   const diagnosis = String(raw.diagnosis ?? '')
+  const history = String(raw.history ?? '')
   const gender: Gender = raw.gender === 'girl' ? 'girl' : 'boy'
   const rawVisitType: VisitType = raw.visitType === 'followup' ? 'followup' : 'exam'
   const rawVisitDate = String(raw.visitDate || todayISO())
@@ -114,6 +115,7 @@ function normalizeOne(id: string, raw: Record<string, unknown>): Patient {
     name,
     gender,
     diagnosis,
+    history,
     visitType,
     visitDate,
     visits,
@@ -136,6 +138,7 @@ function toFirestore(p: Patient): Record<string, unknown> {
     name: p.name,
     gender: p.gender,
     diagnosis: p.diagnosis,
+    history: p.history,
     visitType: p.visitType,
     visitDate: p.visitDate,
     visits: p.visits,
@@ -257,6 +260,7 @@ export async function addPatient(draft: PatientDraft): Promise<Patient> {
     name: draft.name.trim(),
     gender: draft.gender,
     diagnosis: '',
+    history: '',
     visitType: firstVisit.type,
     visitDate: firstVisit.date,
     visits: [firstVisit],
@@ -288,6 +292,12 @@ export async function updatePatient(id: string, draft: PatientDraft): Promise<vo
 export async function updateDiagnosis(id: string, diagnosis: string): Promise<void> {
   const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
   await updateDoc(doc(db, 'patients', id), { diagnosis: diagnosis.trim() })
+}
+
+/** التاريخ المرضي يتعدّل من صفحة المريض فقط */
+export async function updateHistory(id: string, history: string): Promise<void> {
+  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  await updateDoc(doc(db, 'patients', id), { history: history.trim() })
 }
 
 /** تسجيل زيارة إعادة لليوم + إضافتها لسجل الزيارات — مينفعش زيارتين في نفس اليوم */

@@ -8,6 +8,7 @@ import {
   markFollowupToday,
   updateFileNote,
   updateDiagnosis,
+  updateHistory,
   updatePatient,
   uploadPatientFile,
   countByKind,
@@ -61,6 +62,8 @@ export function PatientPage({ id, onBack }: Props) {
   const [preview, setPreview] = useState<{ file: PatientFile; url: string } | null>(null)
   const [diagnosis, setDiagnosis] = useState('')
   const [savingDiagnosis, setSavingDiagnosis] = useState(false)
+  const [history, setHistory] = useState('')
+  const [savingHistory, setSavingHistory] = useState(false)
 
   const counts = useMemo(() => (patient ? countByKind(patient) : { prescriptions: 0, labs: 0, xrays: 0 }), [patient])
 
@@ -73,8 +76,11 @@ export function PatientPage({ id, onBack }: Props) {
   const visitsDesc = useMemo(() => (patient ? [...patient.visits].reverse() : []), [patient])
 
   useEffect(() => {
-    if (patient) setDiagnosis(patient.diagnosis)
-  }, [patient?.id, patient?.diagnosis])
+    if (patient) {
+      setDiagnosis(patient.diagnosis)
+      setHistory(patient.history ?? '')
+    }
+  }, [patient?.id, patient?.diagnosis, patient?.history])
 
   const onSaveDiagnosis = useCallback(async () => {
     if (!patient) return
@@ -90,6 +96,21 @@ export function PatientPage({ id, onBack }: Props) {
       setSavingDiagnosis(false)
     }
   }, [diagnosis, id, patient])
+
+  const onSaveHistory = useCallback(async () => {
+    if (!patient) return
+    const next = history.trim()
+    if (next === (patient.history ?? '')) return
+    setSavingHistory(true)
+    try {
+      await updateHistory(id, next)
+      setToast('تم حفظ التاريخ المرضي')
+    } catch {
+      setToast('تعذر حفظ التاريخ المرضي')
+    } finally {
+      setSavingHistory(false)
+    }
+  }, [history, id, patient])
 
   const onSaveEdit = useCallback(
     async (values: PatientFormValues) => {
@@ -275,6 +296,17 @@ export function PatientPage({ id, onBack }: Props) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
                 }}
+              />
+            </label>
+            <label class="mt-2 block">
+              <span class="text-[9px] font-bold text-muted sm:text-[10px]">التاريخ المرضي</span>
+              <textarea
+                class="input input-compact mt-0.5 min-h-16 resize-y"
+                value={history}
+                placeholder="أمراض سابقة، أدوية، تاريخ عصبي..."
+                disabled={savingHistory}
+                onInput={(e) => setHistory((e.target as HTMLTextAreaElement).value)}
+                onBlur={() => void onSaveHistory()}
               />
             </label>
           </div>

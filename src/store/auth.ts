@@ -94,6 +94,7 @@ export async function login(
     return { ok: true }
   } catch (err) {
     const code = (err as { code?: string })?.code ?? ''
+    console.error('login failed', code, err)
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
       return { ok: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة' }
     }
@@ -103,7 +104,16 @@ export async function login(
     if (code === 'auth/invalid-email') {
       return { ok: false, error: 'صيغة البريد غير صحيحة' }
     }
-    return { ok: false, error: 'تعذر تسجيل الدخول — تحقق من Firebase Auth' }
+    if (code === 'auth/unauthorized-domain') {
+      return { ok: false, error: 'الدومين غير مسموح في Firebase Auth — أضف clinic.vercel.app' }
+    }
+    if (code === 'auth/network-request-failed') {
+      return { ok: false, error: 'مشكلة شبكة — تحقق من الإنترنت وحاول مرة أخرى' }
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return { ok: false, error: 'تسجيل الدخول بالإيميل غير مفعّل في Firebase' }
+    }
+    return { ok: false, error: 'تعذر تسجيل الدخول — تحقق من الاتصال وFirebase Auth' }
   }
 }
 

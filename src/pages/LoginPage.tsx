@@ -112,7 +112,7 @@ export function LoginPage({ onSuccess }: Props) {
                     setUsername((e.target as HTMLInputElement).value)
                     if (error) setError('')
                   }}
-                  placeholder="doctor أو doctor@..."
+                  placeholder="mhmd@anwer.com"
                 />
               </div>
             </div>

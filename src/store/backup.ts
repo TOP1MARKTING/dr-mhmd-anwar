@@ -126,6 +126,7 @@ async function buildWorkbookData() {
       name: String(raw.name ?? ''),
       gender: String(raw.gender ?? ''),
       diagnosis: String(raw.diagnosis ?? ''),
+      history: String(raw.history ?? ''),
       visitType: visitLabel(raw.visitType === 'followup' ? 'followup' : 'exam'),
       visitDate: String(raw.visitDate ?? ''),
       phone: String(raw.phone ?? ''),

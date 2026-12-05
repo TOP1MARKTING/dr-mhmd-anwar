@@ -42,6 +42,8 @@ export interface Patient {
   gender: Gender
   /** التشخيص — اختياري */
   diagnosis: string
+  /** التاريخ المرضي / History — اختياري */
+  history: string
   /** نوع الزيارة: كشف | إعادة */
   visitType: VisitType
   /** يوم الكشف أو الإعادة YYYY-MM-DD */
