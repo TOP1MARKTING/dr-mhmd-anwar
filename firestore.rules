@@ -62,6 +62,24 @@ service cloud.firestore {
       }
     }
 
+    match /backups/{backupId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll([
+          'monthKey', 'fileName', 'downloadedAt', 'downloadedByUid', 'downloadedByEmail', 'counts', 'fullSnapshot'
+        ])
+        && request.resource.data.monthKey is string
+        && request.resource.data.monthKey.size() == 7
+        && request.resource.data.fileName is string
+        && request.resource.data.fileName.size() < 120
+        && request.resource.data.downloadedAt is string
+        && request.resource.data.downloadedByUid is string
+        && request.resource.data.downloadedByEmail is string
+        && request.resource.data.counts is map
+        && request.resource.data.fullSnapshot == true;
+      allow update, delete: if false;
+    }
+
     // أي مسار تاني ممنوع
     match /{document=**} {
       allow read, write: if false;

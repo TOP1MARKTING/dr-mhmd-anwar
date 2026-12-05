@@ -56,14 +56,16 @@ function isVisitDate(v: unknown): v is string {
 /** سجل الزيارات من Firestore — ولو مش موجود (مرضى قديمين) نشتقّه من آخر زيارة */
 function parseVisits(raw: Record<string, unknown>, visitDate: string, visitType: VisitType): PatientVisit[] {
   const list = Array.isArray(raw.visits) ? (raw.visits as unknown[]) : []
-  const visits: PatientVisit[] = []
+  // زيارة واحدة بس في اليوم — لو فيه تكرار قديم (كشف + إعادة في نفس اليوم) ناخد الأخير
+  const byDate = new Map<string, VisitType>()
   for (const v of list) {
     if (!v || typeof v !== 'object') continue
     const r = v as Record<string, unknown>
     if (!isVisitDate(r.date)) continue
-    visits.push({ date: r.date, type: r.type === 'followup' ? 'followup' : 'exam' })
+    byDate.set(r.date, r.type === 'followup' ? 'followup' : 'exam')
   }
-  if (visits.length === 0) visits.push({ date: visitDate, type: visitType })
+  if (byDate.size === 0) byDate.set(visitDate, visitType)
+  const visits = [...byDate.entries()].map(([date, type]) => ({ date, type }))
   visits.sort((a, b) => a.date.localeCompare(b.date))
   return visits
 }
@@ -276,18 +278,20 @@ export async function updateDiagnosis(id: string, diagnosis: string): Promise<vo
   await updateDoc(doc(db, 'patients', id), { diagnosis: diagnosis.trim() })
 }
 
-/** تسجيل زيارة إعادة لليوم + إضافتها لسجل الزيارات */
+/** تسجيل زيارة إعادة لليوم + إضافتها لسجل الزيارات — مينفعش زيارتين في نفس اليوم */
 export async function markFollowupToday(id: string): Promise<void> {
-  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
   const today = todayISO()
   const patient = getPatient(id)
+  if (patient && patient.visits.some((v) => v.date === today)) {
+    throw new Error('already-visited-today')
+  }
+  const [{ updateDoc, doc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
   const patch: Record<string, unknown> = {
     visitType: 'followup' as VisitType,
     visitDate: today,
   }
   if (patient) {
-    const already = patient.visits.some((v) => v.date === today && v.type === 'followup')
-    if (!already) patch.visits = [...patient.visits, { date: today, type: 'followup' as VisitType }]
+    patch.visits = [...patient.visits, { date: today, type: 'followup' as VisitType }]
   }
   await updateDoc(doc(db, 'patients', id), patch)
 }

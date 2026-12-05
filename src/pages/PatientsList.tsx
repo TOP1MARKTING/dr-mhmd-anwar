@@ -23,9 +23,11 @@ const FILTERS: { id: VisitFilter; label: string }[] = [
 interface Props {
   onOpenPatient: (id: string) => void
   onLogout?: () => void
+  onManualBackup?: () => Promise<{ fileName: string }>
+  backupBusy?: boolean
 }
 
-export function PatientsList({ onOpenPatient, onLogout }: Props) {
+export function PatientsList({ onOpenPatient, onLogout, onManualBackup, backupBusy = false }: Props) {
   const patients = usePatients()
   const [query, setQuery] = useState('')
   const debounced = useDebounced(query, 150)
@@ -72,6 +74,16 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
     setVisible(PAGE)
   }, [])
 
+  const onDownloadBackup = useCallback(() => {
+    if (!onManualBackup) return
+    void onManualBackup()
+      .then((r) => setToast(`تم تنزيل النسخة: ${r.fileName}`))
+      .catch((err) => {
+        console.error('manual backup failed', err)
+        setToast('تعذر تنزيل النسخة الاحتياطية')
+      })
+  }, [onManualBackup])
+
   const title =
     visitFilter === 'today'
       ? 'مواعيد النهاردة'
@@ -113,9 +125,19 @@ export function PatientsList({ onOpenPatient, onLogout }: Props) {
 
         <div class="mb-2.5 flex items-center justify-between gap-2 sm:mb-4 sm:gap-3">
           <p class="m-0 text-xs text-muted sm:text-sm">{title}</p>
-          <span class="inline-flex min-h-7 items-center rounded-full bg-accent/60 px-2.5 text-[10px] font-bold text-ink sm:min-h-8 sm:px-3 sm:text-xs">
-            {filtered.length} مريض
-          </span>
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              class="btn btn-ghost !min-h-8 !rounded-full !px-2.5 text-[10px] ring-1 ring-slate-200 sm:!min-h-9 sm:text-xs"
+              disabled={!onManualBackup || backupBusy}
+              onClick={onDownloadBackup}
+            >
+              {backupBusy ? 'جاري التجهيز...' : 'تنزيل نسخة Excel'}
+            </button>
+            <span class="inline-flex min-h-7 items-center rounded-full bg-accent/60 px-2.5 text-[10px] font-bold text-ink sm:min-h-8 sm:px-3 sm:text-xs">
+              {filtered.length} مريض
+            </span>
+          </div>
         </div>
 
         {slice.length === 0 ? (

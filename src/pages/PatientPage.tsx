@@ -19,7 +19,7 @@ import { UploadZone } from '../components/UploadZone'
 import { FileCard } from '../components/FileCard'
 import type { PatientFormValues } from '../components/PatientForm'
 import { Toast } from '../components/Toast'
-import { formatVisitDate, isToday, todayISO, visitTypeLabel } from '../utils/visit'
+import { formatVisitDate, isToday, visitTypeLabel } from '../utils/visit'
 import {
   IconArrowRight,
   IconBoy,
@@ -146,8 +146,12 @@ export function PatientPage({ id, onBack }: Props) {
     try {
       await markFollowupToday(id)
       setToast('تم تسجيل إعادة النهاردة')
-    } catch {
-      setToast('تعذر تسجيل الإعادة')
+    } catch (err) {
+      if (err instanceof Error && err.message === 'already-visited-today') {
+        setToast('النهاردة متسجل زيارة بالفعل')
+      } else {
+        setToast('تعذر تسجيل الإعادة')
+      }
     }
   }, [id])
 
@@ -174,6 +178,8 @@ export function PatientPage({ id, onBack }: Props) {
   const letter = patient.name.trim().charAt(0) || '?'
   const girl = patient.gender === 'girl'
   const theme = girl ? 'theme-girl page-theme-girl' : 'theme-boy page-theme-boy'
+  // زيارة واحدة في اليوم بس — لو فيه زيارة النهاردة الزرار يبقى مقفول
+  const todayVisit = patient.visits.find((v) => isToday(v.date))
 
   return (
     <div class={`min-h-dvh pb-[env(safe-area-inset-bottom)] ${theme}`}>
@@ -293,7 +299,12 @@ export function PatientPage({ id, onBack }: Props) {
           </div>
 
           <div class="mt-2.5 flex items-stretch gap-1.5">
-            {!(patient.visitType === 'followup' && patient.visitDate === todayISO()) ? (
+            {todayVisit ? (
+              <div class="flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent/50 px-3 py-2 text-xs font-bold text-ink sm:min-h-11">
+                <IconRefresh size={14} />
+                {todayVisit.type === 'followup' ? 'مسجّل كإعادة النهاردة' : 'متسجل كشف النهاردة'}
+              </div>
+            ) : (
               <button
                 type="button"
                 class="btn min-w-0 flex-1 !min-h-10 !gap-2 !rounded-xl !border-2 !border-dashed !border-primary/40 !bg-primary/5 !px-3 text-sm font-bold text-primary hover:!bg-primary/10 sm:!min-h-11"
@@ -302,11 +313,6 @@ export function PatientPage({ id, onBack }: Props) {
                 <IconRefresh size={16} />
                 جه إعادة النهاردة
               </button>
-            ) : (
-              <div class="flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent/50 px-3 py-2 text-xs font-bold text-ink sm:min-h-11">
-                <IconRefresh size={14} />
-                مسجّل كإعادة النهاردة
-              </div>
             )}
             <button
               type="button"

@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'preact/compat'
-import { useCallback, useEffect } from 'preact/hooks'
+import { useCallback, useEffect, useState } from 'preact/hooks'
 import { useRoute } from './hooks/useRoute'
 import { useAuth, useAuthReady } from './hooks/useAuth'
 import { logout } from './store/auth'
+import { runFullExcelBackup, shouldForceMonthlyBackup } from './store/backup'
 
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
@@ -20,16 +21,88 @@ function Loading() {
   )
 }
 
+function BackupGate({
+  busy,
+  error,
+  onRun,
+}: {
+  busy: boolean
+  error: string | null
+  onRun: () => void
+}) {
+  return (
+    <div class="flex min-h-dvh items-center justify-center bg-bg px-3 py-4">
+      <div class="card w-full max-w-md rounded-2xl p-4 sm:p-5">
+        <h2 class="m-0 text-lg font-bold text-ink">تنزيل النسخة الشهرية إلزامي</h2>
+        <p class="mb-0 mt-2 text-sm text-muted">
+          عشان حماية بيانات العيادة، لازم تنزيل نسخة Excel كاملة أول يوم في الشهر قبل فتح النظام.
+        </p>
+        {error && <p class="mb-0 mt-2 rounded-xl bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p>}
+        <button
+          type="button"
+          class="btn btn-primary mt-3 w-full !min-h-11"
+          disabled={busy}
+          onClick={onRun}
+        >
+          {busy ? 'جاري تجهيز الملف...' : 'تنزيل النسخة الاحتياطية الآن'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function App() {
   const ready = useAuthReady()
   const session = useAuth()
   const { route, navigate } = useRoute()
+  const [checkingBackup, setCheckingBackup] = useState(true)
+  const [backupRequired, setBackupRequired] = useState(false)
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [backupError, setBackupError] = useState<string | null>(null)
 
   const openPatient = useCallback((id: string) => navigate({ name: 'patient', id }), [navigate])
   const goHome = useCallback(() => navigate({ name: 'list' }), [navigate])
   const onLogout = useCallback(() => {
     void logout().then(() => navigate({ name: 'list' }))
   }, [navigate])
+
+  const checkBackupGate = useCallback(async () => {
+    if (!session) {
+      setCheckingBackup(false)
+      setBackupRequired(false)
+      setBackupError(null)
+      return
+    }
+    setCheckingBackup(true)
+    try {
+      const required = await shouldForceMonthlyBackup(session)
+      setBackupRequired(required)
+      setBackupError(null)
+    } catch {
+      setBackupRequired(false)
+      setBackupError(null)
+    } finally {
+      setCheckingBackup(false)
+    }
+  }, [session])
+
+  const runBackup = useCallback(async () => {
+    if (!session) throw new Error('no-session')
+    setBackupBusy(true)
+    setBackupError(null)
+    try {
+      const result = await runFullExcelBackup(session)
+      await checkBackupGate()
+      return { fileName: result.fileName }
+    } catch (err) {
+      console.error('backup failed', err)
+      const msg = err instanceof Error ? err.message : 'unknown'
+      setBackupError('تعذر تجهيز النسخة: ' + msg)
+      throw err
+    } finally {
+      setBackupBusy(false)
+    }
+  }, [checkBackupGate, session])
 
   // After the first paint, warm the patient-page chunk so opening a
   // patient feels instant. Low priority — never blocks the list.
@@ -50,6 +123,10 @@ export function App() {
     return () => window.clearTimeout(t)
   }, [session])
 
+  useEffect(() => {
+    void checkBackupGate()
+  }, [checkBackupGate])
+
   if (!ready) {
     return <Loading />
   }
@@ -62,6 +139,11 @@ export function App() {
     )
   }
 
+  if (checkingBackup) return <Loading />
+  if (backupRequired) {
+    return <BackupGate busy={backupBusy} error={backupError} onRun={() => void runBackup()} />
+  }
+
   if (route.name === 'patient') {
     return (
       <Suspense fallback={<Loading />}>
@@ -72,7 +154,12 @@ export function App() {
 
   return (
     <Suspense fallback={<Loading />}>
-      <PatientsList onOpenPatient={openPatient} onLogout={onLogout} />
+      <PatientsList
+        onOpenPatient={openPatient}
+        onLogout={onLogout}
+        onManualBackup={runBackup}
+        backupBusy={backupBusy}
+      />
     </Suspense>
   )
 }
