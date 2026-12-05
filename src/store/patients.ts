@@ -54,19 +54,27 @@ function isVisitDate(v: unknown): v is string {
 }
 
 /** سجل الزيارات من Firestore — ولو مش موجود (مرضى قديمين) نشتقّه من آخر زيارة */
-function parseVisits(raw: Record<string, unknown>, visitDate: string, visitType: VisitType): PatientVisit[] {
+function parseVisits(raw: Record<string, unknown>, visitDate: string, _visitType: VisitType): PatientVisit[] {
   const list = Array.isArray(raw.visits) ? (raw.visits as unknown[]) : []
-  // زيارة واحدة بس في اليوم — لو فيه تكرار قديم (كشف + إعادة في نفس اليوم) ناخد الأخير
+  // زيارة واحدة بس في اليوم — لو فيه كشف وإعادة لنفس اليوم نفضّل الكشف
   const byDate = new Map<string, VisitType>()
   for (const v of list) {
     if (!v || typeof v !== 'object') continue
     const r = v as Record<string, unknown>
     if (!isVisitDate(r.date)) continue
-    byDate.set(r.date, r.type === 'followup' ? 'followup' : 'exam')
+    const next: VisitType = r.type === 'followup' ? 'followup' : 'exam'
+    const prev = byDate.get(r.date)
+    if (!prev || prev === 'followup') byDate.set(r.date, next)
+    if (next === 'exam') byDate.set(r.date, 'exam')
   }
-  if (byDate.size === 0) byDate.set(visitDate, visitType)
+  if (byDate.size === 0) {
+    // أول زيارة دايمًا كشف حتى لو الحقل الحالي مكتوب إعادة بالغلط
+    byDate.set(visitDate, 'exam')
+  }
   const visits = [...byDate.entries()].map(([date, type]) => ({ date, type }))
   visits.sort((a, b) => a.date.localeCompare(b.date))
+  // قاعدة ثابتة: أول زيارة في السجل = كشف
+  if (visits.length > 0) visits[0] = { date: visits[0].date, type: 'exam' }
   return visits
 }
 
@@ -81,9 +89,13 @@ function normalizeOne(id: string, raw: Record<string, unknown>): Patient {
   const phone = String(raw.phone ?? '')
   const diagnosis = String(raw.diagnosis ?? '')
   const gender: Gender = raw.gender === 'girl' ? 'girl' : 'boy'
-  const visitType: VisitType = raw.visitType === 'followup' ? 'followup' : 'exam'
-  const visitDate = String(raw.visitDate || todayISO())
-  const visits = parseVisits(raw, visitDate, visitType)
+  const rawVisitType: VisitType = raw.visitType === 'followup' ? 'followup' : 'exam'
+  const rawVisitDate = String(raw.visitDate || todayISO())
+  const visits = parseVisits(raw, rawVisitDate, rawVisitType)
+  // نوع/تاريخ الزيارة الحالية من آخر زيارة في السجل بعد التصحيح
+  const lastVisit = visits[visits.length - 1]
+  const visitType: VisitType = lastVisit?.type ?? 'exam'
+  const visitDate = lastVisit?.date ?? rawVisitDate
   const rawFiles = Array.isArray(raw.files) ? (raw.files as PatientFile[]) : []
 
   // Split heavy data URLs out of the list row.

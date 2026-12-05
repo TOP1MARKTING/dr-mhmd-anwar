@@ -492,7 +492,7 @@ function VisitHistory({ visits, onClose }: { visits: PatientVisit[]; onClose: ()
                   v.type === 'followup' ? 'bg-accent text-ink' : 'bg-primary/10 text-primary'
                 }`}
               >
-                جاء — {visitTypeLabel(v.type)}
+                {visitTypeLabel(v.type)}
               </span>
             </li>
           ))}
