@@ -35,6 +35,8 @@ export function PatientsList({ onOpenPatient, onLogout, onManualBackup, backupBu
   const [visible, setVisible] = useState(PAGE)
   const [formOpen, setFormOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  // زرار التنزيل يظهر يوم 1 من الشهر فقط
+  const isMonthStart = new Date().getDate() === 1
 
   const filtered = useMemo(() => {
     void patients
@@ -126,14 +128,16 @@ export function PatientsList({ onOpenPatient, onLogout, onManualBackup, backupBu
         <div class="mb-2.5 flex items-center justify-between gap-2 sm:mb-4 sm:gap-3">
           <p class="m-0 text-xs text-muted sm:text-sm">{title}</p>
           <div class="flex items-center gap-1.5">
-            <button
-              type="button"
-              class="btn btn-ghost !min-h-8 !rounded-full !px-2.5 text-[10px] ring-1 ring-slate-200 sm:!min-h-9 sm:text-xs"
-              disabled={!onManualBackup || backupBusy}
-              onClick={onDownloadBackup}
-            >
-              {backupBusy ? 'جاري التجهيز...' : 'تنزيل نسخة Excel'}
-            </button>
+            {isMonthStart && onManualBackup && (
+              <button
+                type="button"
+                class="btn btn-ghost !min-h-8 !rounded-full !px-2.5 text-[10px] ring-1 ring-slate-200 sm:!min-h-9 sm:text-xs"
+                disabled={backupBusy}
+                onClick={onDownloadBackup}
+              >
+                {backupBusy ? 'جاري التجهيز...' : 'تنزيل نسخة Excel'}
+              </button>
+            )}
             <span class="inline-flex min-h-7 items-center rounded-full bg-accent/60 px-2.5 text-[10px] font-bold text-ink sm:min-h-8 sm:px-3 sm:text-xs">
               {filtered.length} مريض
             </span>
