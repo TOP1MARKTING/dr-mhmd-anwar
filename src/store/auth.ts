@@ -1,10 +1,13 @@
 import {
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
+  updatePassword,
   type User,
 } from 'firebase/auth'
-import { auth } from '../lib/firebase'
+import { auth, getDb } from '../lib/firebase'
 import { startPatientsSync, stopPatientsSync } from './patients'
 
 type Listener = () => void
@@ -119,4 +122,62 @@ export async function login(
 
 export async function logout(): Promise<void> {
   await signOut(auth)
+}
+
+/** هل لازم المستخدم يجدد كلمة المرور قبل فتح النظام؟ */
+export async function needsPasswordChange(uid: string): Promise<boolean> {
+  const [{ doc, getDoc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+  const snap = await getDoc(doc(db, 'users', uid))
+  if (!snap.exists()) return true
+  const data = snap.data() as { passwordUpdatedAt?: unknown } | undefined
+  return typeof data?.passwordUpdatedAt !== 'string' || !data.passwordUpdatedAt
+}
+
+/** تغيير كلمة المرور + تسجيل تاريخ التجديد في Firestore */
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = auth.currentUser
+  if (!user || !user.email) {
+    return { ok: false, error: 'انتهت الجلسة — سجّل الدخول مرة أخرى' }
+  }
+  if (!currentPassword) {
+    return { ok: false, error: 'أدخل كلمة المرور الحالية' }
+  }
+  if (newPassword.length < 6) {
+    return { ok: false, error: 'كلمة المرور الجديدة لازم تكون 6 أحرف على الأقل' }
+  }
+  if (newPassword === currentPassword) {
+    return { ok: false, error: 'اختر كلمة مرور جديدة مختلفة عن الحالية' }
+  }
+
+  try {
+    const cred = EmailAuthProvider.credential(user.email, currentPassword)
+    await reauthenticateWithCredential(user, cred)
+    await updatePassword(user, newPassword)
+    const [{ doc, setDoc }, db] = await Promise.all([import('firebase/firestore'), getDb()])
+    await setDoc(
+      doc(db, 'users', user.uid),
+      { passwordUpdatedAt: new Date().toISOString() },
+      { merge: true },
+    )
+    return { ok: true }
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? ''
+    console.error('changePassword failed', code, err)
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+      return { ok: false, error: 'كلمة المرور الحالية غير صحيحة' }
+    }
+    if (code === 'auth/weak-password') {
+      return { ok: false, error: 'كلمة المرور ضعيفة — استخدم 6 أحرف أو أرقام على الأقل' }
+    }
+    if (code === 'auth/too-many-requests') {
+      return { ok: false, error: 'محاولات كثيرة — حاول لاحقاً' }
+    }
+    if (code === 'auth/network-request-failed') {
+      return { ok: false, error: 'مشكلة شبكة — تحقق من الإنترنت وحاول مرة أخرى' }
+    }
+    return { ok: false, error: 'تعذر تغيير كلمة المرور — حاول مرة أخرى' }
+  }
 }

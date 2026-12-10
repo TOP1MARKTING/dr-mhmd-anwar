@@ -38,7 +38,7 @@ function monthFileName(date = new Date()): string {
 function isDoctorAdmin(session: Session): boolean {
   const email = session.email.toLowerCase()
   const user = session.username.toLowerCase()
-  return user === 'doctor' || email.startsWith('doctor@')
+  return user === 'doctor' || email.startsWith('doctor@') || email === 'mhmd@anwer.com'
 }
 
 async function getBackupLogForMonth(key: string): Promise<boolean> {

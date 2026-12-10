@@ -83,6 +83,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /users/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['passwordUpdatedAt'])
+        && request.resource.data.passwordUpdatedAt is string;
+      allow delete: if false;
+    }
+
     // أي مسار تاني ممنوع
     match /{document=**} {
       allow read, write: if false;

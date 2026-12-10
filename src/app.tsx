@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { useRoute } from './hooks/useRoute'
 import { useAuth, useAuthReady } from './hooks/useAuth'
-import { logout } from './store/auth'
+import { changePassword, logout, needsPasswordChange } from './store/auth'
 import { runFullExcelBackup, shouldForceMonthlyBackup } from './store/backup'
 
 const LoginPage = lazy(() =>
@@ -17,6 +17,111 @@ function Loading() {
   return (
     <div class="flex min-h-dvh items-center justify-center text-muted" aria-busy="true">
       جاري الاتصال...
+    </div>
+  )
+}
+
+function PasswordChangeGate({
+  onDone,
+  onLogout,
+}: {
+  onDone: () => void
+  onLogout: () => void
+}) {
+  const [current, setCurrent] = useState('')
+  const [nextPass, setNextPass] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (e: Event) => {
+    e.preventDefault()
+    setError(null)
+    if (nextPass !== confirm) {
+      setError('تأكيد كلمة المرور غير مطابق')
+      return
+    }
+    setBusy(true)
+    try {
+      const res = await changePassword(current, nextPass)
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
+      onDone()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div class="flex min-h-dvh items-center justify-center bg-bg px-3 py-4">
+      <div class="card w-full max-w-md rounded-2xl p-4 sm:p-5">
+        <h2 class="m-0 text-lg font-bold text-ink">تجديد كلمة المرور</h2>
+        <p class="mb-0 mt-1.5 text-sm text-muted">
+          لحماية بيانات العيادة، يُرجى اختيار كلمة مرور جديدة قبل بدء استخدام النظام.
+        </p>
+
+        <form class="mt-4 flex flex-col gap-3" onSubmit={submit} noValidate>
+          <label class="block">
+            <span class="mb-1 block text-xs font-bold text-ink sm:text-sm">كلمة المرور الحالية</span>
+            <input
+              type="password"
+              class="input input-compact"
+              autocomplete="current-password"
+              value={current}
+              onInput={(e) => setCurrent((e.target as HTMLInputElement).value)}
+              placeholder="••••••••"
+              required
+            />
+          </label>
+
+          <label class="block">
+            <span class="mb-1 block text-xs font-bold text-ink sm:text-sm">كلمة المرور الجديدة</span>
+            <input
+              type="password"
+              class="input input-compact"
+              autocomplete="new-password"
+              value={nextPass}
+              onInput={(e) => setNextPass((e.target as HTMLInputElement).value)}
+              placeholder="6 أحرف على الأقل"
+              required
+            />
+          </label>
+
+          <label class="block">
+            <span class="mb-1 block text-xs font-bold text-ink sm:text-sm">تأكيد كلمة المرور الجديدة</span>
+            <input
+              type="password"
+              class="input input-compact"
+              autocomplete="new-password"
+              value={confirm}
+              onInput={(e) => setConfirm((e.target as HTMLInputElement).value)}
+              placeholder="أعد كتابة كلمة المرور الجديدة"
+              required
+            />
+          </label>
+
+          {error && (
+            <p class="m-0 rounded-xl bg-danger/10 px-3 py-2 text-xs text-danger" role="alert">
+              {error}
+            </p>
+          )}
+
+          <button type="submit" class="btn btn-primary mt-1 w-full !min-h-11" disabled={busy}>
+            {busy ? 'جاري الحفظ...' : 'حفظ كلمة المرور الجديدة'}
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-ghost w-full !min-h-10 text-xs text-muted"
+            disabled={busy}
+            onClick={onLogout}
+          >
+            تسجيل الخروج
+          </button>
+        </form>
+      </div>
     </div>
   )
 }
@@ -55,6 +160,8 @@ export function App() {
   const ready = useAuthReady()
   const session = useAuth()
   const { route, navigate } = useRoute()
+  const [checkingPassword, setCheckingPassword] = useState(true)
+  const [passwordRequired, setPasswordRequired] = useState(false)
   const [checkingBackup, setCheckingBackup] = useState(true)
   const [backupRequired, setBackupRequired] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
@@ -124,6 +231,29 @@ export function App() {
   }, [session])
 
   useEffect(() => {
+    if (!session) {
+      setCheckingPassword(false)
+      setPasswordRequired(false)
+      return
+    }
+    let cancelled = false
+    setCheckingPassword(true)
+    void needsPasswordChange(session.uid)
+      .then((req) => {
+        if (!cancelled) setPasswordRequired(req)
+      })
+      .catch(() => {
+        if (!cancelled) setPasswordRequired(false)
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingPassword(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [session])
+
+  useEffect(() => {
     void checkBackupGate()
   }, [checkBackupGate])
 
@@ -139,7 +269,15 @@ export function App() {
     )
   }
 
-  if (checkingBackup) return <Loading />
+  if (checkingPassword || checkingBackup) return <Loading />
+  if (passwordRequired) {
+    return (
+      <PasswordChangeGate
+        onDone={() => setPasswordRequired(false)}
+        onLogout={onLogout}
+      />
+    )
+  }
   if (backupRequired) {
     return <BackupGate busy={backupBusy} error={backupError} onRun={() => void runBackup()} />
   }
